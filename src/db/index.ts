@@ -1,8 +1,8 @@
-import * as Sentry from "@sentry/bun";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { parseNumber } from "../config/app.config";
 import { requireEnv } from "../lib/env";
+import { reportServerError } from "../lib/error-reporting";
 import * as relations from "./relations";
 import * as schema from "./schema";
 
@@ -33,11 +33,7 @@ const pool = new Pool({
 // becomes an uncaught exception and crashes the process; the pool otherwise
 // recovers by replacing the dead client on the next query.
 pool.on("error", (err) => {
-	console.error("[db] Unexpected error on idle client:", err);
-	Sentry.captureException(err, {
-		tags: { feature: "database", operation: "pool-idle-error" },
-		level: "warning",
-	});
+	reportServerError(1002, err);
 });
 
 // Merge the relational definitions into the client schema so Drizzle's

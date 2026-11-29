@@ -3,52 +3,18 @@
 // Load environment variables FIRST
 import "dotenv/config";
 
-// Initialize Sentry SECOND
-import * as Sentry from "@sentry/bun";
-
-const SENTRY_DSN = process.env.SENTRY_DSN?.trim();
-const SENTRY_TRACES_SAMPLE_RATE = process.env.SENTRY_TRACES_SAMPLE_RATE?.trim();
-const SENTRY_SEND_DEFAULT_PII = process.env.SENTRY_SEND_DEFAULT_PII?.trim().toLowerCase();
-
-// Validate the traces sample rate: it must be a finite number in [0, 1]. A
-// malformed (NaN) or out-of-range value is dropped so it does not silently
-// disable tracing or trigger Sentry's own internal warnings.
-// (parseNumber from app.config is integer-only, so a float rate is parsed here.)
-const parsedTracesSampleRate = SENTRY_TRACES_SAMPLE_RATE
-	? Number.parseFloat(SENTRY_TRACES_SAMPLE_RATE)
-	: undefined;
-const tracesSampleRate =
-	parsedTracesSampleRate !== undefined &&
-	Number.isFinite(parsedTracesSampleRate) &&
-	parsedTracesSampleRate >= 0 &&
-	parsedTracesSampleRate <= 1
-		? parsedTracesSampleRate
-		: undefined;
-
-if (SENTRY_TRACES_SAMPLE_RATE && tracesSampleRate === undefined) {
-	console.warn(
-		`Invalid SENTRY_TRACES_SAMPLE_RATE: "${SENTRY_TRACES_SAMPLE_RATE}"; expected a number between 0 and 1. Tracing left at the Sentry default.`,
-	);
-}
-
-if (SENTRY_DSN) {
-	Sentry.init({
-		dsn: SENTRY_DSN,
-		...(tracesSampleRate !== undefined ? { tracesSampleRate } : {}),
-		sendDefaultPii: SENTRY_SEND_DEFAULT_PII === "true",
-	});
-	console.log("Sentry initialized with DSN:", `${SENTRY_DSN.substring(0, 20)}...`);
-} else {
-	console.log("No Sentry DSN found");
-}
+// Initialize Sentry SECOND (see src/instrument.ts and src/lib/sentry.ts)
+import "./instrument";
 
 // Now import everything else
 import { Scalar } from "@scalar/hono-api-reference";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { auth } from "./auth";
 import { getAllowedOrigins, getAppHost, getAppPort } from "./config/app.config";
 import { checkEnv } from "./lib/env";
+import { reportServerError } from "./lib/error-reporting";
 import {
 	getClientIP,
 	isBasicAuthEnabled,
@@ -77,6 +43,17 @@ if (isBasicAuthEnabled) {
 
 // strict: false so /api/users/ (what Scalar calls for the list route) matches /api/users.
 const app = new Hono({ strict: false });
+
+// Anything a route handler throws and does not handle itself. Hono's default
+// handler would print the raw error; this reports it with a code instead.
+app.onError((err, c) => {
+	if (err instanceof HTTPException) return err.getResponse();
+	reportServerError(1001, err, { method: c.req.method, path: c.req.path });
+	return c.json(
+		{ success: false, error: "Internal server error", message: "An unexpected error occurred" },
+		500,
+	);
+});
 
 // --- CORS Middleware ---
 app.use(

@@ -39,7 +39,8 @@ that delegates to `src/lib/email.ts`:
   `templates/email/config.json` (`subjects`), and a Handlebars file in `templates/email/` that wraps `{{#> layout}}`.
   Add a `send...` function in `src/lib/email.ts` that calls `sendTemplatedEmail(...)`. `{{value}}` is
   HTML-escaped automatically; never use `{{{value}}}` for user-supplied values.
-- In the callback, wrap the send in `try/catch`, `Sentry.captureException(error, { tags: { feature: "auth", operation: "..." }, ... })`, and **re-throw** so Better-Auth knows the send failed (except fire-and-forget flows like `emailOTP`, which catch-and-report without throwing).
+- In the callback, wrap the send in `try/catch`, call `reportServerError(<new 13xx code>, error, { userId: user.id })` (add the code to
+  `src/lib/error-codes.ts`, see `docs/ERROR-REPORTING.md`), and **re-throw** so Better-Auth knows the send failed.
 - The `Resend` client is created lazily via `getResend()`; do not construct it at module load.
 
 ## Verify

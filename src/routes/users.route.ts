@@ -1,8 +1,7 @@
 // src/routes/users.route.ts
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import * as Sentry from "@sentry/bun";
 import { requireEnv } from "../lib/env";
-import { maskEmail } from "../lib/redaction";
+import { reportServerError } from "../lib/error-reporting";
 import { validateBasicAuth } from "../middleware/api-key.middleware";
 import { getUserByEmail, getUserById, listUsers } from "../services/user.service";
 
@@ -196,13 +195,7 @@ usersRoute.openapi(lookupByEmailRoute, async (c) => {
 
 		return c.json({ success: true as const, data: user }, 200);
 	} catch (error) {
-		console.error("Error in /email route:", error);
-
-		Sentry.captureException(error, {
-			tags: { feature: "user-api", route: "get-user-by-email", method: "POST" },
-			extra: { email: maskEmail(email), userAgent: c.req.header("user-agent") },
-			level: "error",
-		});
+		reportServerError(1401, error, { email });
 
 		return c.json(
 			{
@@ -257,13 +250,7 @@ usersRoute.openapi(lookupByIdRoute, async (c) => {
 
 		return c.json({ success: true as const, data: user }, 200);
 	} catch (error) {
-		console.error("Error in /id route:", error);
-
-		Sentry.captureException(error, {
-			tags: { feature: "user-api", route: "get-user-by-id", method: "GET" },
-			extra: { userId: id, userAgent: c.req.header("user-agent") },
-			level: "error",
-		});
+		reportServerError(1402, error, { userId: id });
 
 		return c.json(
 			{
@@ -323,13 +310,7 @@ usersRoute.openapi(listUsersRoute, async (c) => {
 			200,
 		);
 	} catch (error) {
-		console.error("Error in / route:", error);
-
-		Sentry.captureException(error, {
-			tags: { feature: "user-api", route: "list-users", method: "GET" },
-			extra: { limit, offset, userAgent: c.req.header("user-agent") },
-			level: "error",
-		});
+		reportServerError(1403, error, { limit, offset });
 
 		return c.json(
 			{

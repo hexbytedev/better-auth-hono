@@ -1,11 +1,9 @@
 // src/services/user.service.ts
 
-import * as Sentry from "@sentry/bun";
 import { asc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { users } from "../db/schema";
-import { maskEmail } from "../lib/redaction";
 
 /**
  * User Response Schema - Controls what data is returned to clients
@@ -56,50 +54,21 @@ const safeUserColumns = {
 
 /**
  * Shared user lookup: fetch a single user by an arbitrary WHERE condition and
- * shape it through the safe response transform. Centralizes the select list,
- * not-found handling, and error reporting shared by the public lookups below.
+ * shape it through the safe response transform. Centralizes the select list
+ * and not-found handling shared by the public lookups below. A database error
+ * propagates: the route reports it once, with its own error code.
  *
  * @param where - Drizzle WHERE condition selecting at most one user
- * @param context - Reporting context: Sentry operation tag, a human label used
- *   in the log/breadcrumb strings ("email" / "ID"), and extra Sentry fields
  */
-async function findUser(
-	where: SQL,
-	context: {
-		operation: "getUserByEmail" | "getUserById";
-		label: string;
-		extra: Record<string, unknown>;
-	},
-): Promise<UserResponse | null> {
-	try {
-		const user = await db.select(safeUserColumns).from(users).where(where).limit(1);
+async function findUser(where: SQL): Promise<UserResponse | null> {
+	const user = await db.select(safeUserColumns).from(users).where(where).limit(1);
 
-		if (!user[0]) {
-			return null;
-		}
-
-		// Transform to safe response format
-		return transformUserToResponse(user[0]);
-	} catch (error) {
-		console.error(`Error fetching user by ${context.label}:`, error);
-
-		// Send to Sentry with database context
-		Sentry.captureException(error, {
-			tags: {
-				feature: "database",
-				operation: context.operation,
-				table: "users",
-			},
-			extra: {
-				...context.extra,
-				query: `SELECT user by ${context.label}`,
-				database: "postgresql",
-			},
-			level: "error",
-		});
-
-		throw error;
+	if (!user[0]) {
+		return null;
 	}
+
+	// Transform to safe response format
+	return transformUserToResponse(user[0]);
 }
 
 /**
@@ -115,11 +84,7 @@ async function findUser(
  * ```
  */
 export async function getUserByEmail(email: string): Promise<UserResponse | null> {
-	return findUser(eq(users.email, email.trim().toLowerCase()), {
-		operation: "getUserByEmail",
-		label: "email",
-		extra: { email: maskEmail(email) },
-	});
+	return findUser(eq(users.email, email.trim().toLowerCase()));
 }
 
 /**
@@ -135,11 +100,7 @@ export async function getUserByEmail(email: string): Promise<UserResponse | null
  * ```
  */
 export async function getUserById(userId: string): Promise<UserResponse | null> {
-	return findUser(eq(users.id, userId), {
-		operation: "getUserById",
-		label: "ID",
-		extra: { userId },
-	});
+	return findUser(eq(users.id, userId));
 }
 
 /**
@@ -153,28 +114,17 @@ export async function listUsers(
 	limit: number,
 	offset: number,
 ): Promise<{ users: UserResponse[]; hasNext: boolean }> {
-	try {
-		// Fetch one extra row to know if there is a next page without a COUNT(*).
-		const rows = await db
-			.select(safeUserColumns)
-			.from(users)
-			.orderBy(asc(users.id))
-			.limit(limit + 1)
-			.offset(offset);
+	// Fetch one extra row to know if there is a next page without a COUNT(*).
+	// A database error propagates: the route reports it with its error code.
+	const rows = await db
+		.select(safeUserColumns)
+		.from(users)
+		.orderBy(asc(users.id))
+		.limit(limit + 1)
+		.offset(offset);
 
-		return {
-			users: rows.slice(0, limit).map(transformUserToResponse),
-			hasNext: rows.length > limit,
-		};
-	} catch (error) {
-		console.error("Error listing users:", error);
-
-		Sentry.captureException(error, {
-			tags: { feature: "database", operation: "listUsers", table: "users" },
-			extra: { limit, offset, query: "SELECT users page", database: "postgresql" },
-			level: "error",
-		});
-
-		throw error;
-	}
+	return {
+		users: rows.slice(0, limit).map(transformUserToResponse),
+		hasNext: rows.length > limit,
+	};
 }

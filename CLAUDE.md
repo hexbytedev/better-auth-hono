@@ -36,7 +36,8 @@ This is a deployable Better-Auth authentication server wrapped in Hono. The desi
 Import order is load-bearing and commented as such:
 
 1. `import "dotenv/config"` first, which populates `process.env`.
-2. Sentry init second, which reads `SENTRY_*` directly from `process.env`.
+2. `import "./instrument"` second, which runs `initSentry()` (`src/lib/sentry.ts`) before any other module loads. ES modules
+   run in import order, so a `Sentry.init` call in the body of `index.ts` would only run after all imports.
 3. Everything else after, then `checkEnv()` runs **before** the server starts.
 
 `checkEnv()` is the fail-fast gate. Env helpers in `src/lib/env.ts` (`requireEnv` / `envWithDefault` / `optionalEnv`) must be called at **module scope** so that missing `requireEnv` vars are accumulated into a single set and reported together by `checkEnv()` at startup. Calling them inside request handlers defeats this. See `AGENTS.md` for the three-place process when adding a new env var.
@@ -47,7 +48,7 @@ The single `betterAuth({...})` config object is the heart of the app. Key patter
 
 - **Feature flags via env presence.** Social providers (Google/GitHub) and email/password are conditionally spread into the config based on whether their env vars are set (`...(isGoogleEnabled && {...})`, `...(EMAIL_PASSWORD_ENABLED && {...})`). Email OTP is opt-in via `EMAIL_OTP_ENABLED=true`. This means the active auth surface depends entirely on configured env.
 - **`hooks.before`** runs fraud screening on `/sign-up/email` when `FRAUD_CHECK_API_URL` is set (optional): checks the email then the client IP. The email check is **fail-closed**: the remote must return HTTP 200 (allowed) or the signup is blocked with `APIError`, and if the API is unreachable/errors the signup is also blocked. The client IP is a secondary signal that only blocks on an explicit threat verdict (otherwise fail-open). IPs/emails are masked before logging.
-- **`hooks.after`** fetches and reconciles a GitHub user's verified emails into the `user_emails` table after OAuth sign-in (insert, update flags, prune stale/noreply rows), each step wrapped in its own try/catch + Sentry capture.
+- **`hooks.after`** fetches and reconciles a GitHub user's verified emails into the `user_emails` table after OAuth sign-in (insert, update flags, prune stale/noreply rows), each step wrapped in its own try/catch + `reportServerError`.
 - **Plugins**: `expo`, `openAPI` (default reference page disabled via `disableDefaultReference: true`; its schema at `/api/auth/open-api/generate-schema` is rendered instead by the unified `/api/docs` Scalar page in `index.ts`), `passkey` (auto-names credentials from the authenticator AAGUID via `getAuthenticatorName`), `twoFactor` (TOTP `issuer` set from `TOTP_ISSUER_NAME`), `jwt`, and conditionally `emailOTP`. The `jwt` plugin's `definePayload` enriches tokens with DB-derived claims (`isTwoFactorEnabled`, `isCredentialBased`) for downstream microservices.
 - Better-Auth's default model names are remapped to the custom Drizzle tables (`users`, `sessions`, `accounts`, etc.) and `generateId: false` so IDs come from the schema's UUIDv7 defaults.
 
@@ -72,7 +73,16 @@ HTML and subjects come from Handlebars files via `src/lib/email-templates.ts`. D
 ### Config & redaction
 
 - `src/config/app.config.ts` centralizes CORS origins (`getAllowedOrigins`), port/host parsing with validation, and reads `CLIENT_URL`.
-- `src/lib/redaction.ts` provides `maskEmail` (IP masking lives in `auth.ts`); both are used everywhere before logging PII to console or Sentry.
+- `src/lib/redaction.ts` provides `maskEmail` and `maskIpAddress`; `src/lib/scrub.ts` scrubs free text, paths and IDs.
+
+### Error reporting (`src/lib/error-reporting.ts`)
+
+Request-time errors go through `reportServerError(code, error, ids)` (log line + Sentry) and warnings through
+`logServerWarning(code, error?, ids?)` (log only). Each call site has its own code in `src/lib/error-codes.ts`, so a log
+line or Sentry issue such as `E1107` leads to one place in the code; a test enforces one use per code. The helper never
+logs the raw error (a Drizzle error message holds SQL parameters), masks `email` / `ip`, and scrubs messages. Sentry
+(`src/lib/sentry.ts`) turns off all `dataCollection` (v11 collects headers, cookies and bodies by default) and strips
+events in `beforeSend`. Details: `docs/ERROR-REPORTING.md`; all remaining `console.*` calls: `docs/CONSOLE-LOGS.md`.
 
 ## Testing
 

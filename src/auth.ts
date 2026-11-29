@@ -3,7 +3,6 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { expo } from "@better-auth/expo";
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
-import * as Sentry from "@sentry/bun";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { emailOTP, jwt, openAPI, twoFactor } from "better-auth/plugins";
@@ -24,6 +23,8 @@ import {
 } from "./lib/email";
 import { isChangeEmailVerificationToken } from "./lib/email-verification-token";
 import { envWithDefault, requireEnv } from "./lib/env";
+import { logServerWarning, reportServerError } from "./lib/error-reporting";
+import { UpstreamHttpError } from "./lib/errors";
 import { maskEmail, maskIpAddress } from "./lib/redaction";
 import { VERIFIED_CLIENT_IP_HEADER } from "./middleware/api-key.middleware";
 
@@ -184,9 +185,7 @@ export const auth = betterAuth({
 						// signup (fail-closed): we do not let a signup through unless the fraud
 						// API confirms the email is allowed.
 						if (emailResponse.status !== 200) {
-							console.log(
-								`Email fraud check did not allow email: ${maskEmail(email)} (status ${emailResponse.status})`,
-							);
+							logServerWarning(1101, undefined, { email, status: emailResponse.status });
 							throw new APIError("BAD_REQUEST", {
 								code: "EMAIL_NOT_ALLOWED",
 								message: "The email address is not allowed. Please use a different email address.",
@@ -201,7 +200,7 @@ export const auth = betterAuth({
 						if (BLOCK_PUBLIC_DOMAIN_SIGNUP) {
 							const emailData = (await emailResponse.json()) as { public_domain?: boolean };
 							if (emailData?.public_domain === true) {
-								console.log(`Public-domain sign-up blocked for email: ${maskEmail(email)}`);
+								logServerWarning(1102, undefined, { email });
 								throw new APIError("BAD_REQUEST", {
 									code: "PUBLIC_DOMAIN_NOT_ALLOWED",
 									message:
@@ -241,9 +240,7 @@ export const auth = betterAuth({
 									const security = ipData?.security;
 
 									if (security && security.is_threat === true) {
-										console.log(`IP fraud check failed for IP: ${maskIpAddress(clientIP)}`, {
-											is_threat: security.is_threat,
-										});
+										logServerWarning(1103, undefined, { ip: clientIP, email });
 										throw new APIError("FORBIDDEN", {
 											code: "IP_NOT_ALLOWED",
 											message: "Registration from your IP is blocked due to security concerns.",
@@ -251,27 +248,17 @@ export const auth = betterAuth({
 									}
 								} else {
 									// IP check API returned non-200, log but don't block
-									console.log(
-										`IP check API returned ${ipResponse.status} for IP: ${maskIpAddress(clientIP)}`,
-									);
+									logServerWarning(1104, undefined, { ip: clientIP, status: ipResponse.status });
 								}
 							} catch (ipError) {
 								if (ipError instanceof APIError) {
 									throw ipError; // Re-throw security validation errors
 								}
 								// Log IP check errors but don't block signup
-								console.error("IP fraud check API error:", ipError);
-								Sentry.captureException(ipError, {
-									tags: { feature: "fraud-check", operation: "ip-check-error" },
-									extra: {
-										clientIP: maskIpAddress(clientIP),
-										email: maskEmail(email),
-									},
-									level: "warning",
-								});
+								reportServerError(1105, ipError, { ip: clientIP, email });
 							}
 						} else {
-							console.log(`Could not determine client IP for email: ${maskEmail(email)}`);
+							logServerWarning(1106, undefined, { email });
 						}
 
 						// All checks passed, allow registration
@@ -284,12 +271,7 @@ export const auth = betterAuth({
 						// Fraud check is enabled but the remote could not be reached (network
 						// error / timeout), so the email was never confirmed as allowed. Fail
 						// closed: block the signup instead of letting it through unverified.
-						console.error("Fraud check API unreachable; blocking signup (fail-closed):", error);
-						Sentry.captureException(error, {
-							tags: { feature: "fraud-check", operation: "api-error" },
-							extra: { email: maskEmail(email) },
-							level: "error",
-						});
+						reportServerError(1107, error, { email });
 
 						throw new APIError("SERVICE_UNAVAILABLE", {
 							code: "FRAUD_CHECK_UNAVAILABLE",
@@ -341,19 +323,13 @@ export const auth = betterAuth({
 				});
 
 				if (!res.ok) {
-					console.error("[hooks.after] GitHub API error", res.status);
-
-					// Capture GitHub API errors in Sentry
-					Sentry.captureException(new Error(`GitHub API error: ${res.status}`), {
-						tags: {
-							feature: "github-auth",
-							api: "github-emails",
-						},
-						extra: {
-							status: res.status,
+					reportServerError(
+						1201,
+						new UpstreamHttpError("github", "GET", "/user/emails", res.status),
+						{
 							userId,
 						},
-					});
+					);
 					return;
 				}
 
@@ -440,19 +416,10 @@ export const auth = betterAuth({
 							);
 					});
 				} catch (err) {
-					console.error("[hooks.after] Failed to reconcile GitHub emails:", err);
-					Sentry.captureException(err, {
-						tags: { feature: "github-auth", operation: "reconcile-emails" },
-						extra: { userId, emailCount: filtered.length },
-					});
+					reportServerError(1202, err, { userId, count: filtered.length });
 				}
 			} catch (e) {
-				console.error("[hooks.after] Failed to fetch/log GitHub emails:", e);
-				Sentry.captureException(e, {
-					tags: { feature: "github-auth", operation: "fetch-github-emails" },
-					extra: { userId },
-					level: "error",
-				});
+				reportServerError(1203, e, { userId });
 			}
 		}),
 	},
@@ -467,12 +434,7 @@ export const auth = betterAuth({
 				try {
 					await sendPasswordResetEmail(user, url);
 				} catch (error) {
-					console.error("Failed to send password reset email:", error);
-					Sentry.captureException(error, {
-						tags: { feature: "auth", operation: "send-reset-email" },
-						user: { id: user.id },
-						extra: { urlPath: new URL(url).pathname },
-					});
+					reportServerError(1301, error, { userId: user.id });
 					throw error; // Re-throw so Better Auth knows it failed
 				}
 			},
@@ -512,19 +474,8 @@ export const auth = betterAuth({
 						await sendVerificationEmail(user, url);
 					}
 				} catch (error) {
-					Sentry.captureException(error, {
-						tags: {
-							feature: "auth",
-							operation: isChangeEmail
-								? "send-change-email-verification"
-								: sendCode
-									? "send-verification-otp"
-									: "send-verification-email",
-						},
-						user: { id: user.id },
-						extra: isChangeEmail
-							? { urlPath: new URL(url).pathname, newEmail: maskEmail(user.email) }
-							: undefined,
+					reportServerError(isChangeEmail ? 1302 : sendCode ? 1303 : 1304, error, {
+						userId: user.id,
 					});
 					throw error;
 				}
@@ -544,10 +495,7 @@ export const auth = betterAuth({
 							try {
 								await sendOtpEmail(email, otp, type);
 							} catch (error) {
-								Sentry.captureException(error, {
-									tags: { feature: "auth", operation: "send-otp-email" },
-									extra: { email: maskEmail(email), type },
-								});
+								reportServerError(1305, error, { email, otpType: type });
 								throw error; // Surface the failure so Better Auth does not report success
 							}
 						},
@@ -670,15 +618,7 @@ export const auth = betterAuth({
 					try {
 						await sendChangeEmailConfirmationEmail(user, newEmail, url);
 					} catch (error) {
-						console.error("Failed to send change email confirmation:", error);
-						Sentry.captureException(error, {
-							tags: { feature: "auth", operation: "send-change-email-confirmation" },
-							user: { id: user.id },
-							extra: {
-								urlPath: new URL(url).pathname,
-								newEmail: maskEmail(newEmail),
-							},
-						});
+						reportServerError(1306, error, { userId: user.id });
 						throw error;
 					}
 				},

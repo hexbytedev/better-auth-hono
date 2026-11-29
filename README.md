@@ -255,7 +255,8 @@ To try a design locally, set `EMAIL_TEMPLATES_DIR=./my-templates`. Restart after
 ### Security & operations
 
 - The server checks env vars at startup and refuses to run with a bad config.
-- Sentry captures errors with tags for faster triage.
+- Every error and warning carries a fixed code (`E1107`, `W1503`) in the log line and the Sentry issue, which points to
+  one place in the code. No personal data is sent to Sentry. See [docs/ERROR-REPORTING.md](docs/ERROR-REPORTING.md).
 - Fraud screening runs only when `FRAUD_CHECK_API_URL` is set ([DeGhost fraud detection API](https://deghost.hexbyte.dev), endpoint <https://deghostapi.hexbyte.dev>).
   - **Email check, fail-closed.** The API must allow the email (HTTP 200). Otherwise the sign-up is blocked, also when the API is down or returns an error.
   - **IP check, secondary.** Proxy, VPN and threat checks. Blocks only on an explicit threat verdict.

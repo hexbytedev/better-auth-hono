@@ -1,6 +1,5 @@
 // lib/email.ts
 
-import * as Sentry from "@sentry/bun";
 import { Resend } from "resend";
 import { OTP_EXPIRATION_SECONDS, TOKEN_EXPIRATION_SECONDS } from "../config/app.config";
 import {
@@ -12,6 +11,7 @@ import {
 	toExpiresIn,
 } from "./email-templates";
 import { requireEnv } from "./env";
+import { EmailSendError } from "./errors";
 
 const RESEND_API_KEY = requireEnv("RESEND_API_KEY");
 const EMAIL_FROM = requireEnv("EMAIL_FROM");
@@ -66,26 +66,9 @@ async function sendEmail(emailType: string, to: string, subject: string, html: s
 	});
 
 	if (error) {
-		const emailError = new Error(`Failed to send email: ${error.message}`);
-
-		// Send to Sentry with email service context
-		Sentry.captureException(emailError, {
-			tags: {
-				feature: "email-service",
-				operation: "send-email",
-				emailType,
-				errorName: error.name,
-			},
-			extra: {
-				errorMessage: error.message,
-				statusCode: error.statusCode,
-				// Don't log sensitive email content, just metadata
-				recipientDomain: to.split("@")[1],
-			},
-			level: "error",
-		});
-
-		throw emailError;
+		// Not reported here: the caller in auth.ts reports it with the code of
+		// its email flow (13xx), so one failure makes one Sentry event.
+		throw new EmailSendError(emailType, error);
 	}
 
 	return data;

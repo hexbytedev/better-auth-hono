@@ -2,7 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { getConnInfo } from "hono/bun";
 import * as ipaddr from "ipaddr.js";
-import { maskIpAddress } from "../lib/redaction";
+import { logServerWarning, reportServerError } from "../lib/error-reporting";
 
 // ── Environment Variables ──────────────────────────────────────────
 
@@ -196,9 +196,7 @@ export function getClientIP(c: Context): string {
 	//    This is a degraded state; log a warning.
 	const realIP = c.req.header("x-real-ip");
 	if (realIP) {
-		console.warn(
-			"[Security] Could not determine TCP source; falling back to X-Real-IP without proxy validation.",
-		);
+		logServerWarning(1501);
 		return normalizeIP(realIP);
 	}
 
@@ -241,7 +239,7 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 	if (isIPWhitelistEnabled) {
 		const clientIP = getClientIP(c);
 		if (!isIPAllowed(clientIP)) {
-			console.warn(`[Security] IP not in whitelist: ${maskIpAddress(clientIP)}`);
+			logServerWarning(1502, undefined, { ip: clientIP });
 			return c.json(
 				{
 					success: false,
@@ -309,7 +307,7 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 		const usernameOk = safeCompare(username, AUTH_USER!);
 		const passwordOk = safeCompare(password, AUTH_PASS!);
 		if (!(usernameOk && passwordOk)) {
-			console.warn(`[Security] Failed login attempt from IP: ${maskIpAddress(getClientIP(c))}`);
+			logServerWarning(1503, undefined, { ip: getClientIP(c) });
 
 			c.header("WWW-Authenticate", 'Basic realm="API Access"');
 			return c.json(
@@ -325,7 +323,7 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 		// 5. Success
 		await next();
 	} catch (error) {
-		console.error("[Security] Error processing Basic Auth:", error);
+		reportServerError(1504, error);
 		return c.json(
 			{
 				success: false,

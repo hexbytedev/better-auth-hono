@@ -5,7 +5,8 @@
 ## Project Overview
 
 - Runtime: Bun (server) with Hono, Better-Auth, Drizzle ORM, PostgreSQL.
-- Entry: `src/index.ts` (env load, Sentry init, routing, CORS).
+- Entry: `src/index.ts` (env load, Sentry init via `src/instrument.ts`, routing, CORS).
+- Error reporting: `src/lib/error-reporting.ts` + `src/lib/error-codes.ts` (coded log lines and Sentry events).
 - Auth: `src/auth.ts` (Better-Auth config, hooks, plugins).
 - DB: `src/db/*` (Drizzle schema and db setup).
 - Internal API: `src/routes/users.route.ts` + `src/services/user.service.ts`.
@@ -117,8 +118,12 @@ CI
 ### Error Handling & Observability
 
 - Fail fast for missing required env vars (throw early at module scope).
-- Log errors with `console.error` and capture with Sentry where appropriate.
-- Include tags/context in Sentry (`feature`, `operation`, `route`, etc.).
+- Report request-time errors with `reportServerError(code, error, ids)` and warnings with
+  `logServerWarning(code, error?, ids?)` from `src/lib/error-reporting.ts`. Never call `console.error(error)` or
+  `Sentry.captureException` directly: the raw error can carry SQL parameters, headers or tokens.
+- Each call site gets its own code in `src/lib/error-codes.ts` (blocks of 100 per area). Never reuse or renumber a
+  code. Pass only `ErrorIds` keys; `email` and `ip` are masked by the helper. See `docs/ERROR-REPORTING.md`.
+- Plain `console.log` / `console.warn` is only for startup info and config warnings (see `docs/CONSOLE-LOGS.md`).
 - For user-facing API errors, return structured JSON with `success: false`.
 
 ### API Patterns
