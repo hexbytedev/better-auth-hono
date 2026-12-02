@@ -19,7 +19,7 @@
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.28",
     "@better-auth/expo": "^1.7.28",
-    "@better-auth/passkey": "^1.7.28",
+    "@better-auth/passkey": "^1.7.29",
     "@hono/zod-openapi": "^1.6.3",
     "@scalar/hono-api-reference": "^0.12.26",
     "@sentry/bun": "^11.19.0",
