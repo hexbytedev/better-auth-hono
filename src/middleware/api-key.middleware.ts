@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { getConnInfo } from "hono/bun";
 import * as ipaddr from "ipaddr.js";
@@ -205,23 +205,30 @@ export function getClientIP(c: Context): string {
 
 // ── Auth Validation ────────────────────────────────────────────────
 
-// Per-process random key for the comparison HMAC. It only needs to be the same
-// for the two digests of one comparison, so a value generated once at startup
-// is enough, and it keeps the digests unpredictable across restarts.
-const COMPARE_KEY = randomBytes(32);
+/**
+ * Constant-time comparison of a submitted credential against the configured one.
+ *
+ * The submitted value is copied into a buffer the size of the expected value
+ * (truncated or zero-padded), so timingSafeEqual always runs over the expected
+ * length and never returns early on a mismatch. The length check is separate and
+ * always evaluated, so a value that only matches as a prefix is still rejected.
+ *
+ * Deliberately no hash. A slow KDF (scrypt, bcrypt) runs on the event loop for
+ * every request before authentication, which let anyone stall the whole server
+ * by sending wrong credentials; it also protects nothing here, because the
+ * expected value is a server-side secret, not a hash at rest. A fast hash
+ * (HMAC-SHA256) is safe but trips CodeQL's js/insufficient-password-hash rule.
+ */
+function safeCompare(given: string, expected: string): boolean {
+	const expectedBuf = Buffer.from(expected, "utf8");
+	const givenBuf = Buffer.from(given, "utf8");
 
-function safeCompare(a: string, b: string): boolean {
-	// HMAC-SHA256 each input to a fixed 32-byte digest before the timing-safe
-	// compare, so timingSafeEqual always runs over equal-length buffers: it never
-	// returns early on a length mismatch and never leaks the credential length.
-	// Deliberately not a slow KDF (scrypt, bcrypt): this runs on the event loop
-	// for every request, before authentication, so a slow hash would let anyone
-	// stall the whole server by sending wrong credentials. The stored value is a
-	// server-side secret, not a hash at rest, so a slow KDF adds no protection.
-	const hashA = createHmac("sha256", COMPARE_KEY).update(a).digest();
-	const hashB = createHmac("sha256", COMPARE_KEY).update(b).digest();
+	const padded = Buffer.alloc(expectedBuf.length);
+	givenBuf.copy(padded);
 
-	return timingSafeEqual(hashA, hashB);
+	const sameBytes = timingSafeEqual(padded, expectedBuf);
+	const sameLength = givenBuf.length === expectedBuf.length;
+	return sameBytes && sameLength;
 }
 
 /**
