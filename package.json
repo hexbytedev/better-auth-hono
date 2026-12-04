@@ -1,6 +1,6 @@
 {
   "name": "hono-better-auth",
-  "version": "0.0.14",
+  "version": "0.0.17",
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run dist/index.js",
@@ -17,25 +17,25 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.7.28",
-    "@better-auth/expo": "^1.7.28",
-    "@better-auth/passkey": "^1.7.28",
+    "@better-auth/drizzle-adapter": "^1.7.29",
+    "@better-auth/expo": "^1.7.29",
+    "@better-auth/passkey": "^1.7.29",
     "@hono/zod-openapi": "^1.6.3",
-    "@scalar/hono-api-reference": "^0.12.26",
-    "@sentry/bun": "^11.19.0",
-    "better-auth": "^1.7.28",
+    "@scalar/hono-api-reference": "^0.12.29",
+    "@sentry/bun": "^11.23.0",
+    "better-auth": "^1.7.29",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "handlebars": "^4.7.10",
-    "hono": "^4.13.22",
+    "hono": "^4.13.23",
     "ipaddr.js": "^2.5.0",
     "pg": "^8.23.1",
-    "resend": "^6.40.1",
+    "resend": "^6.41.0",
     "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@types/bun": "^1.4.5",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
