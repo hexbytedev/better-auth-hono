@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { getConnInfo } from "hono/bun";
 import * as ipaddr from "ipaddr.js";
@@ -205,21 +205,21 @@ export function getClientIP(c: Context): string {
 
 // ── Auth Validation ────────────────────────────────────────────────
 
-// Per-process salt and key length for the comparison KDF. The salt only needs
-// to be identical across the two digests of a single comparison, so a random
-// value generated once at startup is sufficient, and it keeps the digests
-// unpredictable across restarts.
-const COMPARE_SALT = randomBytes(16);
-const COMPARE_KEYLEN = 32;
+// Per-process random key for the comparison HMAC. It only needs to be the same
+// for the two digests of one comparison, so a value generated once at startup
+// is enough, and it keeps the digests unpredictable across restarts.
+const COMPARE_KEY = randomBytes(32);
 
 function safeCompare(a: string, b: string): boolean {
-	// Derive a fixed-length key from each input with scrypt (a memory-hard
-	// password-hashing scheme) before the timing-safe compare. The fixed-length
-	// digests keep timingSafeEqual over equal-length buffers regardless of
-	// input length: it never returns early on a length mismatch and never leaks
-	// the credential length through timing.
-	const hashA = scryptSync(a, COMPARE_SALT, COMPARE_KEYLEN);
-	const hashB = scryptSync(b, COMPARE_SALT, COMPARE_KEYLEN);
+	// HMAC-SHA256 each input to a fixed 32-byte digest before the timing-safe
+	// compare, so timingSafeEqual always runs over equal-length buffers: it never
+	// returns early on a length mismatch and never leaks the credential length.
+	// Deliberately not a slow KDF (scrypt, bcrypt): this runs on the event loop
+	// for every request, before authentication, so a slow hash would let anyone
+	// stall the whole server by sending wrong credentials. The stored value is a
+	// server-side secret, not a hash at rest, so a slow KDF adds no protection.
+	const hashA = createHmac("sha256", COMPARE_KEY).update(a).digest();
+	const hashB = createHmac("sha256", COMPARE_KEY).update(b).digest();
 
 	return timingSafeEqual(hashA, hashB);
 }
