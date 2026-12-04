@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { getConnInfo } from "hono/bun";
 import * as ipaddr from "ipaddr.js";
@@ -205,23 +205,30 @@ export function getClientIP(c: Context): string {
 
 // ── Auth Validation ────────────────────────────────────────────────
 
-// Per-process salt and key length for the comparison KDF. The salt only needs
-// to be identical across the two digests of a single comparison, so a random
-// value generated once at startup is sufficient, and it keeps the digests
-// unpredictable across restarts.
-const COMPARE_SALT = randomBytes(16);
-const COMPARE_KEYLEN = 32;
+/**
+ * Constant-time comparison of a submitted credential against the configured one.
+ *
+ * The submitted value is copied into a buffer the size of the expected value
+ * (truncated or zero-padded), so timingSafeEqual always runs over the expected
+ * length and never returns early on a mismatch. The length check is separate and
+ * always evaluated, so a value that only matches as a prefix is still rejected.
+ *
+ * Deliberately no hash. A slow KDF (scrypt, bcrypt) runs on the event loop for
+ * every request before authentication, which let anyone stall the whole server
+ * by sending wrong credentials; it also protects nothing here, because the
+ * expected value is a server-side secret, not a hash at rest. A fast hash
+ * (HMAC-SHA256) is safe but trips CodeQL's js/insufficient-password-hash rule.
+ */
+function safeCompare(given: string, expected: string): boolean {
+	const expectedBuf = Buffer.from(expected, "utf8");
+	const givenBuf = Buffer.from(given, "utf8");
 
-function safeCompare(a: string, b: string): boolean {
-	// Derive a fixed-length key from each input with scrypt (a memory-hard
-	// password-hashing scheme) before the timing-safe compare. The fixed-length
-	// digests keep timingSafeEqual over equal-length buffers regardless of
-	// input length: it never returns early on a length mismatch and never leaks
-	// the credential length through timing.
-	const hashA = scryptSync(a, COMPARE_SALT, COMPARE_KEYLEN);
-	const hashB = scryptSync(b, COMPARE_SALT, COMPARE_KEYLEN);
+	const padded = Buffer.alloc(expectedBuf.length);
+	givenBuf.copy(padded);
 
-	return timingSafeEqual(hashA, hashB);
+	const sameBytes = timingSafeEqual(padded, expectedBuf);
+	const sameLength = givenBuf.length === expectedBuf.length;
+	return sameBytes && sameLength;
 }
 
 /**
