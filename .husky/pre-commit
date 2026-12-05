@@ -1,3 +1,0 @@
-export PATH="$HOME/.bun/bin:$PATH"
-bun run lint
-git add -u

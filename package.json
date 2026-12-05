@@ -13,8 +13,7 @@
     "generate": "bunx drizzle-kit generate",
     "migrate": "bunx drizzle-kit migrate",
     "push": "bunx drizzle-kit push",
-    "studio": "bunx drizzle-kit studio",
-    "prepare": "husky"
+    "studio": "bunx drizzle-kit studio"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.29",
@@ -38,8 +37,7 @@
     "@biomejs/biome": "^2.6.10",
     "@types/bun": "^1.4.5",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^0.31.11",
-    "husky": "^9.1.7"
+    "drizzle-kit": "^0.31.11"
   },
   "overrides": {
     "zod": "^4.6.7",
