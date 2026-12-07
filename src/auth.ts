@@ -511,7 +511,9 @@ export const auth = betterAuth({
 			},
 			rpID: BETTER_AUTH_RP_ID,
 			rpName: BETTER_AUTH_RP_NAME,
-			origin: CLIENT_URL,
+			// Every frontend that runs passkey ceremonies under the shared RP ID must be
+			// listed here. Reuse the same trusted list as CORS (CLIENT_URL + ALLOWED_ORIGINS).
+			origin: allowedOrigins,
 			authenticatorSelection: {
 				authenticatorAttachment: undefined,
 				residentKey: "preferred",
