@@ -10,6 +10,8 @@ import { and, eq, ilike, inArray, not, or, sql } from "drizzle-orm";
 import {
 	getAllowedOrigins,
 	OTP_EXPIRATION_SECONDS,
+	SESSION_EXPIRES_IN,
+	SESSION_UPDATE_AGE,
 	TOKEN_EXPIRATION_SECONDS,
 } from "./config/app.config";
 import { db } from "./db";
@@ -634,6 +636,8 @@ export const auth = betterAuth({
 
 	session: {
 		modelName: "sessions",
+		...(SESSION_EXPIRES_IN !== undefined && { expiresIn: SESSION_EXPIRES_IN }),
+		...(SESSION_UPDATE_AGE !== undefined && { updateAge: SESSION_UPDATE_AGE }),
 	},
 	account: {
 		modelName: "accounts",

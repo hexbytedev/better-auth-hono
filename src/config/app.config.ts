@@ -1,9 +1,11 @@
 // src/config/app.config.ts
+// Loads .env first so these module-scope reads see it whatever the import order (dotenv is idempotent).
+import "dotenv/config";
 
 // Default application settings
 const DEFAULT_APP_PORT = 8558;
 
-import { requireEnv } from "../lib/env";
+import { invalidEnv, requireEnv } from "../lib/env";
 
 const ALLOWED_ORIGINS = requireEnv("ALLOWED_ORIGINS");
 
@@ -77,6 +79,79 @@ export const OTP_EXPIRATION_SECONDS = parseNumber(process.env.OTP_EXPIRATION_SEC
 	min: 30,
 	name: "OTP_EXPIRATION_SECONDS",
 });
+
+const DURATION_UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 } as const;
+
+/**
+ * Parse "7D", "12H", "100M" (minutes), "W" or a plain number of seconds.
+ * Empty returns undefined (the Better Auth default then applies). Invalid or out-of-range
+ * values are reported through invalidEnv() and also return undefined.
+ */
+export function parseDuration(
+	value: string | undefined,
+	options: { min: number; max: number; minLabel: string; maxLabel: string; name: string },
+): number | undefined {
+	const trimmed = safeTrim(value);
+	if (!trimmed) return undefined;
+
+	const match = /^(\d+)?\s*([smhdw])?$/i.exec(trimmed);
+	if (!match || (!match[1] && !match[2])) {
+		invalidEnv(
+			`${options.name}="${trimmed}" is not a duration. Use a number of seconds, or a number with S, M, H, D or W.`,
+		);
+		return undefined;
+	}
+
+	const amount = match[1] ? Number.parseInt(match[1], 10) : 1;
+	const unit = match[2]
+		? DURATION_UNIT_SECONDS[match[2].toLowerCase() as keyof typeof DURATION_UNIT_SECONDS]
+		: 1;
+	const seconds = amount * unit;
+
+	if (seconds < options.min || seconds > options.max) {
+		invalidEnv(
+			`${options.name}="${trimmed}" is outside the allowed range of ${options.minLabel} to ${options.maxLabel}.`,
+		);
+		return undefined;
+	}
+
+	return seconds;
+}
+
+const SESSION_MIN_SECONDS = 60;
+const SESSION_MAX_SECONDS = 365 * 86400;
+
+// Better Auth defaults, used only by the startup check when a var is unset.
+// expiresIn is 7 days per the session docs. updateAge is 1 day, taken from the docs example
+// (the docs do not state its default).
+const BETTER_AUTH_DEFAULT_EXPIRES_IN = 604800;
+const BETTER_AUTH_DEFAULT_UPDATE_AGE = 86400;
+
+/** Session lifetime. Optional: when unset, Better Auth's default is used. */
+export const SESSION_EXPIRES_IN = parseDuration(process.env.SESSION_EXPIRES_IN, {
+	min: SESSION_MIN_SECONDS,
+	max: SESSION_MAX_SECONDS,
+	minLabel: "1M",
+	maxLabel: "365D",
+	name: "SESSION_EXPIRES_IN",
+});
+
+/** Session refresh interval. Optional: when unset, Better Auth's default is used. */
+export const SESSION_UPDATE_AGE = parseDuration(process.env.SESSION_UPDATE_AGE, {
+	min: SESSION_MIN_SECONDS,
+	max: SESSION_MAX_SECONDS,
+	minLabel: "1M",
+	maxLabel: "365D",
+	name: "SESSION_UPDATE_AGE",
+});
+
+const effectiveExpiresIn = SESSION_EXPIRES_IN ?? BETTER_AUTH_DEFAULT_EXPIRES_IN;
+const effectiveUpdateAge = SESSION_UPDATE_AGE ?? BETTER_AUTH_DEFAULT_UPDATE_AGE;
+if (effectiveUpdateAge > effectiveExpiresIn) {
+	invalidEnv(
+		`SESSION_UPDATE_AGE (${effectiveUpdateAge}s) must not be longer than SESSION_EXPIRES_IN (${effectiveExpiresIn}s). Set SESSION_UPDATE_AGE to a shorter value, or set both.`,
+	);
+}
 
 /**
  * Get application port from environment variable

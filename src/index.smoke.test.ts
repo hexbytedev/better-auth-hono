@@ -6,7 +6,7 @@ const smokeTestEnv: Record<string, string> = {
 	BETTER_AUTH_SECRET: "smoke-test-secret-value-with-enough-length",
 	BETTER_AUTH_RP_ID: "localhost",
 	BETTER_AUTH_RP_NAME: "Smoke Test App",
-		ALLOWED_ORIGINS: "http://localhost:3000, http://localhost:3001",
+	ALLOWED_ORIGINS: "http://localhost:3000, http://localhost:3001",
 	DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/smoke_test",
 	RESEND_API_KEY: "re_test_smoke",
 	EMAIL_FROM: "no-reply@example.com",
@@ -36,6 +36,8 @@ const clearedEnvKeys = [
 	"GITHUB_CLIENT_SECRET",
 	"SENTRY_DSN",
 	"SENTRY_TRACES_SAMPLE_RATE",
+	"SESSION_EXPIRES_IN",
+	"SESSION_UPDATE_AGE",
 	"SENTRY_SEND_DEFAULT_PII",
 ] as const;
 
