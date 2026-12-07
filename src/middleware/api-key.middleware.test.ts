@@ -1,4 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	spyOn,
+	test,
+} from "bun:test";
 import { Hono } from "hono";
 
 // The middleware reads its env at module load, so set it before importing. The
@@ -8,6 +17,7 @@ const ENV = { API_AUTH_USER: "test-user", API_AUTH_PASSWORD: "test-pass-123" } a
 const original = new Map<string, string | undefined>();
 
 let app: Hono;
+let warnSpy: ReturnType<typeof spyOn<Console, "warn">>;
 
 function basic(user: string, pass: string): Record<string, string> {
 	return { Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}` };
@@ -21,7 +31,9 @@ beforeAll(async () => {
 	original.set("API_ALLOWED_IPS", process.env.API_ALLOWED_IPS);
 	delete process.env.API_ALLOWED_IPS;
 
-	const { validateBasicAuth } = await import("./api-key.middleware.ts?basic-auth-test");
+	// A variable specifier stops tsc from resolving the query suffix.
+	const specifier = "./api-key.middleware.ts?basic-auth-test";
+	const { validateBasicAuth }: typeof import("./api-key.middleware") = await import(specifier);
 	app = new Hono();
 	app.get("/protected", validateBasicAuth, (c) => c.json({ ok: true }));
 });
@@ -33,12 +45,26 @@ afterAll(() => {
 	}
 });
 
+// Each rejected login logs W1503. Capture it so the test output stays clean and
+// the warning itself is checked.
+beforeEach(() => {
+	warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => {
+	warnSpy.mockRestore();
+});
+
+function w1503Count(): number {
+	return warnSpy.mock.calls.filter(([line]) => String(line).startsWith("[W1503]")).length;
+}
+
 describe("validateBasicAuth", () => {
 	test("accepts the configured credentials", async () => {
 		const res = await app.request("/protected", {
 			headers: basic(ENV.API_AUTH_USER, ENV.API_AUTH_PASSWORD),
 		});
 		expect(res.status).toBe(200);
+		expect(w1503Count()).toBe(0);
 	});
 
 	test("rejects a wrong password, a wrong user, and a missing header", async () => {
@@ -50,6 +76,8 @@ describe("validateBasicAuth", () => {
 		});
 		const missing = await app.request("/protected");
 		expect([wrongPass.status, wrongUser.status, missing.status]).toEqual([401, 401, 401]);
+		// A missing header is not a failed login, so only the two wrong logins warn.
+		expect(w1503Count()).toBe(2);
 	});
 
 	test("rejects prefixes and extensions of the real credentials", async () => {
@@ -64,6 +92,7 @@ describe("validateBasicAuth", () => {
 			cases.map(async (headers) => (await app.request("/protected", { headers })).status),
 		);
 		expect(statuses).toEqual([401, 401, 401, 401]);
+		expect(w1503Count()).toBe(4);
 	});
 
 	test("rejecting wrong credentials stays cheap (no slow KDF on the request path)", async () => {
@@ -76,5 +105,6 @@ describe("validateBasicAuth", () => {
 			await app.request("/protected", { headers: basic("attacker", `guess-${i}`) });
 		}
 		expect(performance.now() - start).toBeLessThan(2000);
+		expect(w1503Count()).toBe(200);
 	});
 });

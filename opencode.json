@@ -1,6 +1,10 @@
 {
 	"$schema": "https://opencode.ai/config.json",
 	"command": {
+		"check": {
+			"template": "bun run check",
+			"description": "Lint, type check and test (definition of done)"
+		},
 		"lint": {
 			"template": "bun run lint",
 			"description": "Run Biome linter (writes fixes)"
@@ -19,7 +23,7 @@
 		},
 		"test": {
 			"template": "bun test",
-			"description": "Run all tests with Bun (if tests exist)"
+			"description": "Run all tests with Bun"
 		},
 		"test:singleFile": {
 			"template": "bun test $ARGUMENTS",

@@ -37,11 +37,11 @@ server starts and can only see module-scope reads.
 
 Add the variable under the appropriate section header, with a comment block explaining purpose,
 format, default, and whether it is required/optional. Match the existing comment style.
-Do **not** touch `.env.local` / `.env.zyntime` or other ignored `.env*` files unless the user
+Do **not** touch `.env.local` or other ignored `.env*` files unless the user
 explicitly asks.
 
 ## Verify
 
-- Confirm `checkEnv()` still reports missing required vars (temporarily unset it in a scratch run if
-  unsure), and that `src/index.smoke.test.ts`'s `smokeTestEnv` map is updated if the new var is
-  required (otherwise the smoke test will fail `checkEnv()`).
+- If the new var is required, add it to `smokeTestEnv` in `src/index.smoke.test.ts`; otherwise the smoke
+  test fails `checkEnv()`. If it is optional, add it to `clearedEnvKeys` so the test covers the unset path.
+- Run `bun run check`. It also fails if a var read in `src/` is missing from `.env.sample`.

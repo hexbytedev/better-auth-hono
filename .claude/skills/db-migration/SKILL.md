@@ -40,14 +40,21 @@ relational loads are not active. Don't rely on relations unless you also wire th
 ## 3. Sync the schema
 
 `drizzle.config.ts` loads `.env.local` directly (not `dotenv/config`), so `DATABASE_URL` must be set
-in `.env.local` for these commands.
+in `.env.local` for these commands. `.env.local` is a denied path, so ask the user before you run any of
+them, and let the user run `bun run push` when it needs to answer prompts.
 
 - `bun run push`: syncs the schema straight to the DB, for setup and updates (interactive; it prompts on changes it can't apply automatically, so it needs a TTY).
 - `bun run generate`: optionally emits versioned SQL into `drizzle/` for review/history.
 - `bun run studio`: open Drizzle Studio to inspect.
 
 Review the schema change before applying to production. The `better-auth-hono` Docker image runs
-`bunx drizzle-kit push` when started with the `push` command (see `docker-entrypoint.sh`).
+`bunx drizzle-kit push` when started with the `push` command (see `docker-entrypoint.sh`). Why deployments
+use `push` and not `migrate`: `docs/decisions/0003-push-for-schema-updates.md`.
+
+## Verify
+
+Run `bun run check`. The smoke test does not touch a database, so it does not prove the schema change; say so
+in the summary of the change.
 
 ## Also consider
 

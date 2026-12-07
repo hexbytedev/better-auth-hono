@@ -24,8 +24,8 @@ RUN bun run build
 
 ##############################
 # --------- Runner --------- #
-# Single image: serves the app by default, and can also run database
-# migrations (`migrate`) or a schema push (`push`) via the entrypoint.
+# Single image: serves the app by default, and can also push the schema
+# to the database (`push`) via the entrypoint.
 ##############################
 FROM base AS runner
 
@@ -41,13 +41,12 @@ COPY --from=builder /app/dist ./dist
 # (see README, "Use your own email templates").
 COPY templates ./templates
 
-# Files drizzle-kit needs: migration SQL + config (for `migrate`) and the
-# schema (for `push`). node_modules (incl. drizzle-kit) come from the base stage.
+# Files `push` needs: drizzle-kit config and schema. node_modules (incl.
+# drizzle-kit) come from the base stage.
 COPY drizzle.config.ts ./
-COPY drizzle ./drizzle
 COPY src/db/schema.ts ./src/db/schema.ts
 
-# Entrypoint dispatches between: app (default) | migrate | push
+# Entrypoint dispatches between: app (default) | push
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
@@ -57,6 +56,6 @@ USER bun
 # Expose port
 EXPOSE 8558
 
-# Default: start the app. Override the command with `migrate` or `push`.
+# Default: start the app. Override the command with `push`.
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["app"]

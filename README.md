@@ -5,6 +5,8 @@
 
 A ready-to-deploy Docker image of Better-Auth, wrapped in Hono. It includes passkeys, TOTP, JWTs, Google and GitHub sign-in, email and password, email OTP, and an internal user lookup API.
 
+This README is for operators: the people who deploy and run the Docker image, set its environment variables and apply upgrades. To change the code, start with [AGENTS.md](AGENTS.md).
+
 ## Why this project
 
 - Ready-to-run Docker image, configured with one `.env.local` file.
@@ -39,7 +41,7 @@ A ready-to-deploy Docker image of Better-Auth, wrapped in Hono. It includes pass
 | **Docker Support** | Production-ready container image | ✅ |
 | **Database ORM** | Drizzle with UUID v7 and tuned indexes | ✅ |
 | **Sentry Monitoring** | Error tracking and performance metrics | ✅ |
-| **Code Quality** | Biome linting and formatting, Husky git hooks | ✅ |
+| **Code Quality** | Biome linting and formatting, checked in CI | ✅ |
 
 ## Better Auth plugins in use
 
@@ -98,7 +100,7 @@ Required in every deployment:
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins. Used for CORS, trusted redirects, passkey origins, and the JWT audience. |
 | `DATABASE_URL` | PostgreSQL connection string. |
 | `RESEND_API_KEY` | Resend API key. |
-| `EMAIL_FROM` | Verified sender address, e.g. `no-reply@example.com`. The display name comes from `fromName` in the templates' `config.json`. |
+| `EMAIL_FROM` | Sender address on a domain verified in Resend. Either a plain address, e.g. `no-reply@example.com`, with the display name taken from `fromName` in the templates' `config.json`, or `Name <address>`, e.g. `Acme <no-reply@example.com>`, which sets the name here and ignores `fromName`. |
 
 Everything else (social sign-in, email OTP, fraud checks, Sentry, cookie and CORS settings) is optional. Each feature turns on only when its env vars are set.
 
@@ -165,56 +167,8 @@ The image ships English templates in `/app/templates/email`. To use your own des
 
 ## For developers
 
-### Run locally (hot reload)
-
-- `bun install`
-- `bun run dev`
-
-### Build and run (production)
-
-- `bun run build`
-- `bun run start`
-
-### Tests
-
-- `bun run test`
-- `bun test src/index.smoke.test.ts`
-
-### Database
-
-All scripts run with **Bun**.
-
-- `bun run push`: sync `src/db/schema.ts` to the database. Use it to set up a fresh database and to apply every schema change. It asks before risky changes, so it needs a terminal (TTY).
-- `bun run generate`: optional. Saves the change as versioned SQL in `drizzle/` for review and history.
-- Drizzle commands read `DATABASE_URL` from `.env.local` (see `drizzle.config.ts`).
-
-Typical schema change: edit `src/db/schema.ts`, run `bun run generate`, then `bun run push` and answer any prompts.
-
-### Code quality
-
-A Husky pre-commit hook runs `bun run lint`.
-
-Manual commands:
-
-- `bun run lint`: lint and auto-fix
-- `bun run lint:check`: lint without changing files
-- `bun run format`: format code
-
-Pull requests also run:
-
-- `bun run lint:check`
-- `bun run build`
-- `bun run test`
-- `bun audit --audit-level=high`
-
-### Key files
-
-- `src/index.ts`: app startup, CORS, mounts Better-Auth and the internal routes.
-- `src/auth.ts`: Better-Auth config (plugins, hooks, database adapter, email callbacks).
-- `src/lib/email.ts`: sends email through Resend (verification, password reset, OTP, email change).
-- `src/lib/email-templates.ts`: loads and checks the Handlebars templates. The defaults live in `templates/email/`.
-- `src/db/schema.ts`: Drizzle schema and indexes.
-- `src/routes/users.route.ts`: internal user lookup behind Basic Auth. Built with `@hono/zod-openapi`, so its docs come from the code (`/api/users/openapi.json`, also shown in `/api/docs`).
+Commands, the definition of done and the coding rules are in [AGENTS.md](AGENTS.md). The design is described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Customizing email templates
 
@@ -281,9 +235,11 @@ To try a design locally, set `EMAIL_TEMPLATES_DIR=./my-templates`. Restart after
 
 The reverse proxy is the trust boundary. `getClientIP()` uses the TCP socket address. It trusts `X-Real-IP` / `X-Forwarded-For` only when the connection comes from a `TRUSTED_PROXIES` entry (IP or CIDR, IPv4 or IPv6).
 
-Set `TRUSTED_PROXIES` to the address the proxy connects from. For nginx on the same host, that is usually `127.0.0.1` and/or `::1`.
+Set `TRUSTED_PROXIES` to the address the proxy connects from. This guide runs nginx as a Docker container on the same server as the app, so nginx connects from a Docker network address. Use `172.16.0.0/12`, the range Docker assigns its networks from by default.
 
-For **Cloudflare → nginx → app**:
+This range trusts every container on the server, not only nginx: any of them could send a fake `X-Real-IP`. Run only containers you trust next to the app.
+
+For **Cloudflare → nginx (Docker) → app (Docker)**:
 
 1. nginx reads the real visitor IP from `CF-Connecting-IP`, but trusts that header only from Cloudflare's IP ranges.
 2. nginx forwards the IP to the app as `X-Real-IP`.
@@ -332,7 +288,7 @@ server {
     # ssl_certificate / ssl_certificate_key ...
 
     location / {
-        proxy_pass         http://10.0.0.2:8558;
+        proxy_pass         http://172.17.0.1:8558;              # the app's port, published in docker-compose.yml
         proxy_http_version 1.1;
 
         proxy_set_header   Host              $host;
@@ -345,11 +301,12 @@ server {
 }
 ```
 
-Then set `TRUSTED_PROXIES=127.0.0.1` (add `::1` if nginx connects to the app over IPv6).
+Then set `TRUSTED_PROXIES=172.16.0.0/12` in `.env.local`.
 Without Cloudflare, remove the `set_real_ip_from` and `real_ip_header` lines and keep the `server { … }` block. nginx then sets `X-Real-IP` from its own `$remote_addr`.
 
 ### Development notes
 
-- Don't change Better-Auth internals. Keep custom code around it to preserve upgradability.
+- Don't change Better-Auth internals. Keep custom code around it to preserve upgradability (see
+  [docs/decisions/0001-keep-better-auth-unmodified.md](docs/decisions/0001-keep-better-auth-unmodified.md)).
 
 License: [MIT](LICENSE)

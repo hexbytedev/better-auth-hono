@@ -3,7 +3,6 @@
 #
 # Usage (pass the mode as the container command):
 #   (default / "app")  start the auth server
-#   migrate            apply committed Drizzle migrations (drizzle/*.sql); non-interactive, safe for CI/containers
 #   push               push schema directly to the DB; interactive, needs a TTY
 #   <anything else>    exec the given command verbatim (e.g. `sh`)
 #
@@ -16,10 +15,6 @@ set -eu
 case "${1:-app}" in
 	app)
 		exec bun dist/index.js
-		;;
-	migrate)
-		shift
-		exec bunx drizzle-kit migrate "$@"
 		;;
 	push)
 		shift
