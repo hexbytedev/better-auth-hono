@@ -107,3 +107,46 @@ describe("session settings at startup", () => {
 		expect(result.output).toContain("outside the allowed range of 1M to 365D");
 	});
 });
+
+describe("ALLOWED_ORIGINS at startup", () => {
+	// Imports auth with nothing set. The unset origin list must be reported with the other
+	// missing vars by checkEnv(), not thrown earlier at module load.
+	async function importAuthWith(env: Record<string, string>) {
+		const proc = Bun.spawn(
+			[
+				"bun",
+				"--no-env-file",
+				"-e",
+				`const { checkEnv } = await import("./src/lib/env.ts");
+				 await import("./src/auth.ts");
+				 checkEnv();`,
+			],
+			{
+				cwd: `${import.meta.dir}/../..`,
+				env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
+				stdout: "pipe",
+				stderr: "pipe",
+			},
+		);
+		const [stdout, stderr, code] = await Promise.all([
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+			proc.exited,
+		]);
+		return { code, output: stdout + stderr };
+	}
+
+	test("an unset ALLOWED_ORIGINS is listed with the other missing vars", async () => {
+		const result = await importAuthWith({});
+		expect(result.code).toBe(1);
+		expect(result.output).toContain("· ALLOWED_ORIGINS");
+		expect(result.output).toContain("· BETTER_AUTH_SECRET");
+		expect(result.output).not.toContain("must contain at least one");
+	});
+
+	test("a set ALLOWED_ORIGINS with no valid origin is reported as invalid", async () => {
+		const result = await importAuthWith({ ALLOWED_ORIGINS: "not-an-origin" });
+		expect(result.code).toBe(1);
+		expect(result.output).toContain("ALLOWED_ORIGINS has no valid origin");
+	});
+});

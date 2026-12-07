@@ -24,7 +24,7 @@ import {
 	sendVerificationEmail,
 } from "./lib/email";
 import { isChangeEmailVerificationToken } from "./lib/email-verification-token";
-import { envWithDefault, requireEnv } from "./lib/env";
+import { envWithDefault, invalidEnv, requireEnv } from "./lib/env";
 import { logServerWarning, reportServerError } from "./lib/error-reporting";
 import { UpstreamHttpError } from "./lib/errors";
 import { maskEmail, maskIpAddress } from "./lib/redaction";
@@ -37,8 +37,12 @@ function getRequestSignal(): AbortSignal {
 }
 
 const allowedOrigins = getAllowedOrigins();
-if (allowedOrigins.length === 0) {
-	throw new Error("ALLOWED_ORIGINS must contain at least one valid frontend origin.");
+// An unset ALLOWED_ORIGINS is already reported as missing by requireEnv (app.config.ts).
+// Only flag a value that is set but has no usable origin, so checkEnv() can list everything at once.
+if (allowedOrigins.length === 0 && process.env.ALLOWED_ORIGINS?.trim()) {
+	invalidEnv(
+		"ALLOWED_ORIGINS has no valid origin. Use exact origins such as https://app.example.com.",
+	);
 }
 
 const SERVER_URL = requireEnv("BETTER_AUTH_SERVER_URL");
