@@ -1,11 +1,13 @@
 // src/config/app.config.ts
+// Loads .env first so these module-scope reads see it whatever the import order (dotenv is idempotent).
+import "dotenv/config";
 
 // Default application settings
 const DEFAULT_APP_PORT = 8558;
 
-import { requireEnv } from "../lib/env";
+import { invalidEnv, requireEnv } from "../lib/env";
 
-const CLIENT_URL = requireEnv("CLIENT_URL");
+const ALLOWED_ORIGINS = requireEnv("ALLOWED_ORIGINS");
 
 /**
  * Safely trim a string value, handling undefined/null
@@ -78,6 +80,101 @@ export const OTP_EXPIRATION_SECONDS = parseNumber(process.env.OTP_EXPIRATION_SEC
 	name: "OTP_EXPIRATION_SECONDS",
 });
 
+const DURATION_UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 } as const;
+
+/**
+ * Parse "7D", "12H", "100M" (minutes), "W" or a plain number of seconds.
+ * Empty returns undefined (the Better Auth default then applies). Invalid or out-of-range
+ * values are reported through invalidEnv() and also return undefined.
+ */
+export function parseDuration(
+	value: string | undefined,
+	options: { min: number; max: number; minLabel: string; maxLabel: string; name: string },
+): number | undefined {
+	const trimmed = safeTrim(value);
+	if (!trimmed) return undefined;
+
+	const match = /^(\d+)?\s*([smhdw])?$/i.exec(trimmed);
+	if (!match || (!match[1] && !match[2])) {
+		invalidEnv(
+			`${options.name}="${trimmed}" is not a duration. Use a number of seconds, or a number with S, M, H, D or W.`,
+		);
+		return undefined;
+	}
+
+	const amount = match[1] ? Number.parseInt(match[1], 10) : 1;
+	const unit = match[2]
+		? DURATION_UNIT_SECONDS[match[2].toLowerCase() as keyof typeof DURATION_UNIT_SECONDS]
+		: 1;
+	const seconds = amount * unit;
+
+	if (seconds < options.min || seconds > options.max) {
+		invalidEnv(
+			`${options.name}="${trimmed}" is outside the allowed range of ${options.minLabel} to ${options.maxLabel}.`,
+		);
+		return undefined;
+	}
+
+	return seconds;
+}
+
+const SESSION_MIN_SECONDS = 60;
+const SESSION_MAX_SECONDS = 365 * 86400;
+
+const SESSION_VARS = ["SESSION_EXPIRES_IN", "SESSION_UPDATE_AGE", "SESSION_FRESH_AGE"] as const;
+
+/**
+ * Session timing. Either all three vars are empty (Better Auth defaults apply) or all three
+ * are set. A partial set, a malformed value, or an update age longer than the expiry stops
+ * the start through checkEnv().
+ */
+function loadSessionSettings(): {
+	expiresIn?: number;
+	updateAge?: number;
+	freshAge?: number;
+} {
+	const raws = SESSION_VARS.map((name) => safeTrim(process.env[name]));
+	const [expiresRaw, updateRaw, freshRaw] = raws;
+	const missing = SESSION_VARS.filter((_, i) => !raws[i]);
+
+	if (missing.length === SESSION_VARS.length) return {};
+	if (missing.length > 0) {
+		invalidEnv(
+			`Set all of ${SESSION_VARS.join(", ")}, or leave all of them empty to use the Better Auth defaults. Missing: ${missing.join(", ")}.`,
+		);
+		return {};
+	}
+
+	const range = {
+		min: SESSION_MIN_SECONDS,
+		max: SESSION_MAX_SECONDS,
+		minLabel: "1M",
+		maxLabel: "365D",
+	};
+	const expiresIn = parseDuration(expiresRaw, { ...range, name: "SESSION_EXPIRES_IN" });
+	const updateAge = parseDuration(updateRaw, { ...range, name: "SESSION_UPDATE_AGE" });
+	const freshAge = parseDuration(freshRaw, { ...range, name: "SESSION_FRESH_AGE" });
+
+	// Strictly shorter: with equal values an active session is only extended after it has
+	// already expired, so the user is logged out at the expiry time even while active.
+	if (expiresIn !== undefined && updateAge !== undefined && updateAge >= expiresIn) {
+		invalidEnv(
+			`SESSION_UPDATE_AGE="${updateRaw}" must be shorter than SESSION_EXPIRES_IN="${expiresRaw}". An active session would otherwise expire before it is extended.`,
+		);
+	}
+
+	return { expiresIn, updateAge, freshAge };
+}
+
+const sessionSettings = loadSessionSettings();
+
+/** Session lifetime in seconds, or undefined to use the Better Auth default. */
+export const SESSION_EXPIRES_IN = sessionSettings.expiresIn;
+/** Refresh interval in seconds, or undefined to use the Better Auth default. */
+export const SESSION_UPDATE_AGE = sessionSettings.updateAge;
+/** Freshness window in seconds, or undefined to use the Better Auth default. */
+export const SESSION_FRESH_AGE = sessionSettings.freshAge;
+
 /**
  * Get application port from environment variable
  * Default: 8558, Valid range: 1-65535
@@ -124,13 +221,10 @@ function normalizeOrigin(value: string): string | null {
 /**
  * Get allowed origins from environment variables, normalized to the exact form
  * browsers send (scheme://host[:port]) so the CORS / trustedOrigins comparison
- * works even if CLIENT_URL/ALLOWED_ORIGINS have a trailing slash, path, or
- * mixed case.
+ * works even if ALLOWED_ORIGINS has a trailing slash, path, or mixed case.
  */
 export function getAllowedOrigins(): string[] {
-	const raw = [CLIENT_URL, ...parseCommaSeparated(process.env.ALLOWED_ORIGINS)].filter(
-		(value) => value.length > 0,
-	);
+	const raw = parseCommaSeparated(ALLOWED_ORIGINS).filter((value) => value.length > 0);
 
 	const normalized = raw.map(normalizeOrigin).filter((origin): origin is string => origin !== null);
 

@@ -56,15 +56,41 @@ export function optionalEnv(name: string): string | undefined {
 	return value || undefined;
 }
 
+// Problems with values that are set but unusable (bad format, out of range).
+// Reported by checkEnv() together with the missing vars.
+const invalid: string[] = [];
+
+export function invalidEnv(message: string): void {
+	invalid.push(message);
+}
+
+export function invalidEnvMessages(): readonly string[] {
+	return invalid;
+}
+
 export function checkEnv(): void {
 	checked = true;
-	if (missing.size === 0) return;
+	if (missing.size === 0 && invalid.length === 0) return;
 
-	const vars = Array.from(missing).sort();
-	const label = vars.length === 1 ? "variable is" : "variables are";
+	const sections: string[] = [];
+
+	if (missing.size > 0) {
+		const vars = Array.from(missing).sort();
+		const label = vars.length === 1 ? "variable is" : "variables are";
+		sections.push(
+			`  ${vars.length} required environment ${label} missing:\n${vars.map((v) => `    · ${v}`).join("\n")}`,
+		);
+	}
+
+	if (invalid.length > 0) {
+		const label = invalid.length === 1 ? "value is" : "values are";
+		sections.push(
+			`  ${invalid.length} environment ${label} invalid:\n${invalid.map((m) => `    · ${m}`).join("\n")}`,
+		);
+	}
 
 	console.error(
-		`\n  ${vars.length} required environment ${label} missing:\n${vars.map((v) => `    · ${v}`).join("\n")}\n\n  Set them in .env.local or the environment and restart.\n  See .env.sample for the full list of available variables.\n`,
+		`\n${sections.join("\n\n")}\n\n  Fix them in .env.local or the environment and restart.\n  See .env.sample for the full list of available variables.\n`,
 	);
 	process.exit(1);
 }

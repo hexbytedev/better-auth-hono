@@ -10,6 +10,9 @@ import { and, eq, ilike, inArray, not, or, sql } from "drizzle-orm";
 import {
 	getAllowedOrigins,
 	OTP_EXPIRATION_SECONDS,
+	SESSION_EXPIRES_IN,
+	SESSION_FRESH_AGE,
+	SESSION_UPDATE_AGE,
 	TOKEN_EXPIRATION_SECONDS,
 } from "./config/app.config";
 import { db } from "./db";
@@ -22,7 +25,7 @@ import {
 	sendVerificationEmail,
 } from "./lib/email";
 import { isChangeEmailVerificationToken } from "./lib/email-verification-token";
-import { envWithDefault, requireEnv } from "./lib/env";
+import { envWithDefault, invalidEnv, requireEnv } from "./lib/env";
 import { logServerWarning, reportServerError } from "./lib/error-reporting";
 import { UpstreamHttpError } from "./lib/errors";
 import { maskEmail, maskIpAddress } from "./lib/redaction";
@@ -35,12 +38,18 @@ function getRequestSignal(): AbortSignal {
 }
 
 const allowedOrigins = getAllowedOrigins();
+// An unset ALLOWED_ORIGINS is already reported as missing by requireEnv (app.config.ts).
+// Only flag a value that is set but has no usable origin, so checkEnv() can list everything at once.
+if (allowedOrigins.length === 0 && process.env.ALLOWED_ORIGINS?.trim()) {
+	invalidEnv(
+		"ALLOWED_ORIGINS has no valid origin. Use exact origins such as https://app.example.com.",
+	);
+}
 
 const SERVER_URL = requireEnv("BETTER_AUTH_SERVER_URL");
 const BETTER_AUTH_SECRET = requireEnv("BETTER_AUTH_SECRET");
 const BETTER_AUTH_RP_ID = requireEnv("BETTER_AUTH_RP_ID");
 const BETTER_AUTH_RP_NAME = requireEnv("BETTER_AUTH_RP_NAME");
-const CLIENT_URL = requireEnv("CLIENT_URL");
 const JWT_EXPIRATION_TIME = envWithDefault("JWT_EXPIRATION_TIME", "1h");
 const TOTP_ISSUER_NAME = envWithDefault("TOTP_ISSUER_NAME", "hexbyte");
 
@@ -511,7 +520,9 @@ export const auth = betterAuth({
 			},
 			rpID: BETTER_AUTH_RP_ID,
 			rpName: BETTER_AUTH_RP_NAME,
-			origin: CLIENT_URL,
+			// Every frontend that runs passkey ceremonies under the shared RP ID must be
+			// listed here. Reuse the same trusted list as CORS (ALLOWED_ORIGINS).
+			origin: allowedOrigins,
 			authenticatorSelection: {
 				authenticatorAttachment: undefined,
 				residentKey: "preferred",
@@ -539,7 +550,9 @@ export const auth = betterAuth({
 			},
 			jwt: {
 				issuer: SERVER_URL, // Use server URL for issuer
-				audience: CLIENT_URL, // Client URL for audience
+				// Every trusted frontend is an audience. A single origin stays a plain string so
+				// deployments with one frontend keep the same aud claim as before.
+				audience: allowedOrigins.length > 1 ? allowedOrigins : allowedOrigins[0],
 				expirationTime: JWT_EXPIRATION_TIME,
 				definePayload: async (session) => {
 					// Fetch the user row and the email/password account in parallel; the two
@@ -628,6 +641,9 @@ export const auth = betterAuth({
 
 	session: {
 		modelName: "sessions",
+		...(SESSION_EXPIRES_IN !== undefined && { expiresIn: SESSION_EXPIRES_IN }),
+		...(SESSION_UPDATE_AGE !== undefined && { updateAge: SESSION_UPDATE_AGE }),
+		...(SESSION_FRESH_AGE !== undefined && { freshAge: SESSION_FRESH_AGE }),
 	},
 	account: {
 		modelName: "accounts",

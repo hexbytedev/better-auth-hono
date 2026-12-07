@@ -6,7 +6,6 @@ const smokeTestEnv: Record<string, string> = {
 	BETTER_AUTH_SECRET: "smoke-test-secret-value-with-enough-length",
 	BETTER_AUTH_RP_ID: "localhost",
 	BETTER_AUTH_RP_NAME: "Smoke Test App",
-	CLIENT_URL: "http://localhost:3000",
 	ALLOWED_ORIGINS: "http://localhost:3000, http://localhost:3001",
 	DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/smoke_test",
 	RESEND_API_KEY: "re_test_smoke",
@@ -37,6 +36,9 @@ const clearedEnvKeys = [
 	"GITHUB_CLIENT_SECRET",
 	"SENTRY_DSN",
 	"SENTRY_TRACES_SAMPLE_RATE",
+	"SESSION_EXPIRES_IN",
+	"SESSION_UPDATE_AGE",
+	"SESSION_FRESH_AGE",
 	"SENTRY_SEND_DEFAULT_PII",
 ] as const;
 
@@ -121,15 +123,34 @@ afterAll(() => {
 });
 
 describe("application smoke tests", () => {
-	test("health endpoint responds successfully with CORS headers", async () => {
+	// The CORS allow-list is ALLOWED_ORIGINS, so the test takes its origin from that same value.
+	const allowedOrigin = smokeTestEnv.ALLOWED_ORIGINS.split(",")[0].trim();
+
+	test("an origin outside ALLOWED_ORIGINS gets no CORS allow header", async () => {
+		// 49152 is the start of the IANA dynamic port range, which dev servers rarely use.
+		const disallowedOrigin = "http://localhost:49152";
+		// Guard: the test is only meaningful if this origin really is not allowed.
+		expect(smokeTestEnv.ALLOWED_ORIGINS).not.toContain(disallowedOrigin);
+
 		const response = await request("/api/health", {
 			headers: {
-				Origin: smokeTestEnv.CLIENT_URL,
+				Origin: disallowedOrigin,
 			},
 		});
 
 		expect(response.status).toBe(200);
-		expect(response.headers.get("access-control-allow-origin")).toBe(smokeTestEnv.CLIENT_URL);
+		expect(response.headers.get("access-control-allow-origin")).toBeNull();
+	});
+
+	test("health endpoint responds successfully with CORS headers", async () => {
+		const response = await request("/api/health", {
+			headers: {
+				Origin: allowedOrigin,
+			},
+		});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
 
 		const body = (await response.json()) as HealthResponse;
 		expect(body.status).toBe("ok");
