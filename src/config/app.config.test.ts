@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { invalidEnvMessages } from "../lib/env";
 import { parseDuration } from "./app.config";
 
@@ -59,15 +62,21 @@ describe("session settings at startup", () => {
 		const proc = Bun.spawn(
 			[
 				"bun",
+				"--no-env-file",
 				"-e",
 				`const c = await import("./src/config/app.config.ts");
 				 const { checkEnv } = await import("./src/lib/env.ts");
 				 checkEnv();
-				 console.log(JSON.stringify({ expires: c.SESSION_EXPIRES_IN ?? null, update: c.SESSION_UPDATE_AGE ?? null }));`,
+				 console.log(JSON.stringify({ expires: c.SESSION_EXPIRES_IN ?? null, update: c.SESSION_UPDATE_AGE ?? null, fresh: c.SESSION_FRESH_AGE ?? null }));`,
 			],
 			{
 				cwd: `${import.meta.dir}/../..`,
-				env: { ...process.env, ALLOWED_ORIGINS: "http://localhost:3000", ...env },
+				env: {
+					PATH: process.env.PATH ?? "",
+					HOME: process.env.HOME ?? "",
+					ALLOWED_ORIGINS: "http://localhost:3000",
+					...env,
+				},
 				stdout: "pipe",
 				stderr: "pipe",
 			},
@@ -80,29 +89,85 @@ describe("session settings at startup", () => {
 		return { ok: code === 0, output: stdout + stderr };
 	}
 
-	test("unset values stay unset so Better Auth defaults apply", async () => {
-		const result = await startWith({ SESSION_EXPIRES_IN: "", SESSION_UPDATE_AGE: "" });
-		expect(result.ok).toBe(true);
-		expect(result.output).toContain('{"expires":null,"update":null}');
+	const all = (expires: string, update: string, fresh: string) => ({
+		SESSION_EXPIRES_IN: expires,
+		SESSION_UPDATE_AGE: update,
+		SESSION_FRESH_AGE: fresh,
 	});
 
-	test("a short SESSION_EXPIRES_IN works when SESSION_UPDATE_AGE is also set", async () => {
-		const result = await startWith({ SESSION_EXPIRES_IN: "2H", SESSION_UPDATE_AGE: "1H" });
+	test("all three empty: Better Auth defaults apply", async () => {
+		const result = await startWith(all("", "", ""));
 		expect(result.ok).toBe(true);
-		expect(result.output).toContain('"expires":7200,"update":3600');
+		expect(result.output).toContain('{"expires":null,"update":null,"fresh":null}');
 	});
 
-	test("a short SESSION_EXPIRES_IN alone is refused, naming the update age to set", async () => {
-		const result = await startWith({ SESSION_EXPIRES_IN: "2H", SESSION_UPDATE_AGE: "" });
+	test("all three set with valid values start with those values", async () => {
+		const result = await startWith(all("12H", "6H", "1D"));
+		expect(result.ok).toBe(true);
+		expect(result.output).toContain('{"expires":43200,"update":21600,"fresh":86400}');
+	});
+
+	test("update age equal to expiry is refused, because an active session would expire", async () => {
+		const result = await startWith(all("12H", "12H", "1D"));
 		expect(result.ok).toBe(false);
 		expect(result.output).toContain(
-			"SESSION_UPDATE_AGE (86400s) must not be longer than SESSION_EXPIRES_IN (7200s)",
+			'SESSION_UPDATE_AGE="12H" must be shorter than SESSION_EXPIRES_IN="12H"',
 		);
-		expect(result.output).toContain("1 environment value is invalid");
 	});
 
-	test("a malformed value stops the start with a clear message", async () => {
-		const result = await startWith({ SESSION_EXPIRES_IN: "400D", SESSION_UPDATE_AGE: "" });
+	test("update age just below expiry is allowed", async () => {
+		const result = await startWith(all("12H", "11H", "1D"));
+		expect(result.ok).toBe(true);
+	});
+
+	test("whitespace-only values count as empty, so a partial set is still refused", async () => {
+		const result = await startWith(all("12H", "6H", "   "));
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain("Missing: SESSION_FRESH_AGE.");
+	});
+
+	test("the missing variables are named when only some are set", async () => {
+		const result = await startWith(all("12H", "", ""));
+		expect(result.output).toContain("Missing: SESSION_UPDATE_AGE, SESSION_FRESH_AGE.");
+	});
+
+	test("update age longer than expiry is refused, showing the values as typed", async () => {
+		const result = await startWith(all("12H", "13h", "1D"));
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain(
+			'SESSION_UPDATE_AGE="13h" must be shorter than SESSION_EXPIRES_IN="12H"',
+		);
+	});
+
+	test("fresh age has no fixed relation to the other two (shorter and longer both start)", async () => {
+		expect((await startWith(all("12H", "6H", "30M"))).ok).toBe(true);
+		expect((await startWith(all("12H", "6H", "7D"))).ok).toBe(true);
+	});
+
+	test("only one of the three set is refused, whichever it is", async () => {
+		for (const env of [all("12H", "", ""), all("", "6H", ""), all("", "", "1D")]) {
+			const result = await startWith(env);
+			expect(result.ok).toBe(false);
+			expect(result.output).toContain(
+				"Set all of SESSION_EXPIRES_IN, SESSION_UPDATE_AGE, SESSION_FRESH_AGE",
+			);
+		}
+	});
+
+	test("two of the three set is refused", async () => {
+		const result = await startWith(all("12H", "6H", ""));
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain("Set all of");
+	});
+
+	test("a malformed value is refused with the variable name", async () => {
+		const result = await startWith(all("12H", "6H", "abc"));
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain('SESSION_FRESH_AGE="abc" is not a duration');
+	});
+
+	test("an out-of-range value is refused", async () => {
+		const result = await startWith(all("12H", "6H", "400D"));
 		expect(result.ok).toBe(false);
 		expect(result.output).toContain("outside the allowed range of 1M to 365D");
 	});
@@ -148,5 +213,39 @@ describe("ALLOWED_ORIGINS at startup", () => {
 		const result = await importAuthWith({ ALLOWED_ORIGINS: "not-an-origin" });
 		expect(result.code).toBe(1);
 		expect(result.output).toContain("ALLOWED_ORIGINS has no valid origin");
+	});
+});
+
+describe("reading .env", () => {
+	// Bun's own .env loading is disabled, so the values can only come from the
+	// dotenv/config import inside app.config.ts. It must not depend on who imports it first.
+	test("app.config reads SESSION_* from .env in the working directory", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "app-config-env-"));
+		try {
+			writeFileSync(
+				join(dir, ".env"),
+				"ALLOWED_ORIGINS=http://localhost:3000\nSESSION_EXPIRES_IN=2D\nSESSION_UPDATE_AGE=1D\nSESSION_FRESH_AGE=3D\n",
+			);
+			const configPath = join(import.meta.dir, "app.config.ts");
+			const proc = Bun.spawn(
+				[
+					"bun",
+					"--no-env-file",
+					"-e",
+					`const c = await import(${JSON.stringify(configPath)}); console.log(JSON.stringify({ expires: c.SESSION_EXPIRES_IN, update: c.SESSION_UPDATE_AGE, fresh: c.SESSION_FRESH_AGE }));`,
+				],
+				{
+					cwd: dir,
+					env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+					stdout: "pipe",
+					stderr: "pipe",
+				},
+			);
+			const stdout = await new Response(proc.stdout).text();
+			expect(await proc.exited).toBe(0);
+			expect(stdout).toContain('{"expires":172800,"update":86400,"fresh":259200}');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

@@ -11,6 +11,7 @@ import {
 	getAllowedOrigins,
 	OTP_EXPIRATION_SECONDS,
 	SESSION_EXPIRES_IN,
+	SESSION_FRESH_AGE,
 	SESSION_UPDATE_AGE,
 	TOKEN_EXPIRATION_SECONDS,
 } from "./config/app.config";
@@ -642,6 +643,7 @@ export const auth = betterAuth({
 		modelName: "sessions",
 		...(SESSION_EXPIRES_IN !== undefined && { expiresIn: SESSION_EXPIRES_IN }),
 		...(SESSION_UPDATE_AGE !== undefined && { updateAge: SESSION_UPDATE_AGE }),
+		...(SESSION_FRESH_AGE !== undefined && { freshAge: SESSION_FRESH_AGE }),
 	},
 	account: {
 		modelName: "accounts",

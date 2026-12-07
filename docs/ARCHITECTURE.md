@@ -77,7 +77,7 @@ never leave the server.
 ## Config and redaction
 
 - `src/config/app.config.ts`: CORS origins (`getAllowedOrigins`), port and host parsing with validation,
-  `CLIENT_URL`.
+  token and OTP expiry, and the session timers (`SESSION_EXPIRES_IN`, `SESSION_UPDATE_AGE`, `SESSION_FRESH_AGE`).
 - `src/lib/redaction.ts`: `maskEmail`, `maskIpAddress`. `src/lib/scrub.ts`: scrubs free text, paths and IDs.
 
 ## Error reporting

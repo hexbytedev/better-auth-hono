@@ -121,37 +121,59 @@ export function parseDuration(
 const SESSION_MIN_SECONDS = 60;
 const SESSION_MAX_SECONDS = 365 * 86400;
 
-// Better Auth defaults, used only by the startup check when a var is unset.
-// expiresIn is 7 days per the session docs. updateAge is 1 day, taken from the docs example
-// (the docs do not state its default).
-const BETTER_AUTH_DEFAULT_EXPIRES_IN = 604800;
-const BETTER_AUTH_DEFAULT_UPDATE_AGE = 86400;
+const SESSION_VARS = ["SESSION_EXPIRES_IN", "SESSION_UPDATE_AGE", "SESSION_FRESH_AGE"] as const;
 
-/** Session lifetime. Optional: when unset, Better Auth's default is used. */
-export const SESSION_EXPIRES_IN = parseDuration(process.env.SESSION_EXPIRES_IN, {
-	min: SESSION_MIN_SECONDS,
-	max: SESSION_MAX_SECONDS,
-	minLabel: "1M",
-	maxLabel: "365D",
-	name: "SESSION_EXPIRES_IN",
-});
+/**
+ * Session timing. Either all three vars are empty (Better Auth defaults apply) or all three
+ * are set. A partial set, a malformed value, or an update age longer than the expiry stops
+ * the start through checkEnv().
+ */
+function loadSessionSettings(): {
+	expiresIn?: number;
+	updateAge?: number;
+	freshAge?: number;
+} {
+	const raws = SESSION_VARS.map((name) => safeTrim(process.env[name]));
+	const [expiresRaw, updateRaw, freshRaw] = raws;
+	const missing = SESSION_VARS.filter((_, i) => !raws[i]);
 
-/** Session refresh interval. Optional: when unset, Better Auth's default is used. */
-export const SESSION_UPDATE_AGE = parseDuration(process.env.SESSION_UPDATE_AGE, {
-	min: SESSION_MIN_SECONDS,
-	max: SESSION_MAX_SECONDS,
-	minLabel: "1M",
-	maxLabel: "365D",
-	name: "SESSION_UPDATE_AGE",
-});
+	if (missing.length === SESSION_VARS.length) return {};
+	if (missing.length > 0) {
+		invalidEnv(
+			`Set all of ${SESSION_VARS.join(", ")}, or leave all of them empty to use the Better Auth defaults. Missing: ${missing.join(", ")}.`,
+		);
+		return {};
+	}
 
-const effectiveExpiresIn = SESSION_EXPIRES_IN ?? BETTER_AUTH_DEFAULT_EXPIRES_IN;
-const effectiveUpdateAge = SESSION_UPDATE_AGE ?? BETTER_AUTH_DEFAULT_UPDATE_AGE;
-if (effectiveUpdateAge > effectiveExpiresIn) {
-	invalidEnv(
-		`SESSION_UPDATE_AGE (${effectiveUpdateAge}s) must not be longer than SESSION_EXPIRES_IN (${effectiveExpiresIn}s). Set SESSION_UPDATE_AGE to a shorter value, or set both.`,
-	);
+	const range = {
+		min: SESSION_MIN_SECONDS,
+		max: SESSION_MAX_SECONDS,
+		minLabel: "1M",
+		maxLabel: "365D",
+	};
+	const expiresIn = parseDuration(expiresRaw, { ...range, name: "SESSION_EXPIRES_IN" });
+	const updateAge = parseDuration(updateRaw, { ...range, name: "SESSION_UPDATE_AGE" });
+	const freshAge = parseDuration(freshRaw, { ...range, name: "SESSION_FRESH_AGE" });
+
+	// Strictly shorter: with equal values an active session is only extended after it has
+	// already expired, so the user is logged out at the expiry time even while active.
+	if (expiresIn !== undefined && updateAge !== undefined && updateAge >= expiresIn) {
+		invalidEnv(
+			`SESSION_UPDATE_AGE="${updateRaw}" must be shorter than SESSION_EXPIRES_IN="${expiresRaw}". An active session would otherwise expire before it is extended.`,
+		);
+	}
+
+	return { expiresIn, updateAge, freshAge };
 }
+
+const sessionSettings = loadSessionSettings();
+
+/** Session lifetime in seconds, or undefined to use the Better Auth default. */
+export const SESSION_EXPIRES_IN = sessionSettings.expiresIn;
+/** Refresh interval in seconds, or undefined to use the Better Auth default. */
+export const SESSION_UPDATE_AGE = sessionSettings.updateAge;
+/** Freshness window in seconds, or undefined to use the Better Auth default. */
+export const SESSION_FRESH_AGE = sessionSettings.freshAge;
 
 /**
  * Get application port from environment variable
