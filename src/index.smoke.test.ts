@@ -123,15 +123,34 @@ afterAll(() => {
 });
 
 describe("application smoke tests", () => {
-	test("health endpoint responds successfully with CORS headers", async () => {
+	// The CORS allow-list is ALLOWED_ORIGINS, so the test takes its origin from that same value.
+	const allowedOrigin = smokeTestEnv.ALLOWED_ORIGINS.split(",")[0].trim();
+
+	test("an origin outside ALLOWED_ORIGINS gets no CORS allow header", async () => {
+		// 49152 is the start of the IANA dynamic port range, which dev servers rarely use.
+		const disallowedOrigin = "http://localhost:49152";
+		// Guard: the test is only meaningful if this origin really is not allowed.
+		expect(smokeTestEnv.ALLOWED_ORIGINS).not.toContain(disallowedOrigin);
+
 		const response = await request("/api/health", {
 			headers: {
-				Origin: "http://localhost:3000",
+				Origin: disallowedOrigin,
 			},
 		});
 
 		expect(response.status).toBe(200);
-		expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+		expect(response.headers.get("access-control-allow-origin")).toBeNull();
+	});
+
+	test("health endpoint responds successfully with CORS headers", async () => {
+		const response = await request("/api/health", {
+			headers: {
+				Origin: allowedOrigin,
+			},
+		});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
 
 		const body = (await response.json()) as HealthResponse;
 		expect(body.status).toBe("ok");
