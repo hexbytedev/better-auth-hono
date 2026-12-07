@@ -35,12 +35,14 @@ function getRequestSignal(): AbortSignal {
 }
 
 const allowedOrigins = getAllowedOrigins();
+if (allowedOrigins.length === 0) {
+	throw new Error("ALLOWED_ORIGINS must contain at least one valid frontend origin.");
+}
 
 const SERVER_URL = requireEnv("BETTER_AUTH_SERVER_URL");
 const BETTER_AUTH_SECRET = requireEnv("BETTER_AUTH_SECRET");
 const BETTER_AUTH_RP_ID = requireEnv("BETTER_AUTH_RP_ID");
 const BETTER_AUTH_RP_NAME = requireEnv("BETTER_AUTH_RP_NAME");
-const CLIENT_URL = requireEnv("CLIENT_URL");
 const JWT_EXPIRATION_TIME = envWithDefault("JWT_EXPIRATION_TIME", "1h");
 const TOTP_ISSUER_NAME = envWithDefault("TOTP_ISSUER_NAME", "hexbyte");
 
@@ -512,7 +514,7 @@ export const auth = betterAuth({
 			rpID: BETTER_AUTH_RP_ID,
 			rpName: BETTER_AUTH_RP_NAME,
 			// Every frontend that runs passkey ceremonies under the shared RP ID must be
-			// listed here. Reuse the same trusted list as CORS (CLIENT_URL + ALLOWED_ORIGINS).
+			// listed here. Reuse the same trusted list as CORS (ALLOWED_ORIGINS).
 			origin: allowedOrigins,
 			authenticatorSelection: {
 				authenticatorAttachment: undefined,
@@ -541,7 +543,9 @@ export const auth = betterAuth({
 			},
 			jwt: {
 				issuer: SERVER_URL, // Use server URL for issuer
-				audience: CLIENT_URL, // Client URL for audience
+				// Every trusted frontend is an audience. A single origin stays a plain string so
+				// deployments with one frontend keep the same aud claim as before.
+				audience: allowedOrigins.length > 1 ? allowedOrigins : allowedOrigins[0],
 				expirationTime: JWT_EXPIRATION_TIME,
 				definePayload: async (session) => {
 					// Fetch the user row and the email/password account in parallel; the two

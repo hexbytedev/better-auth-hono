@@ -95,7 +95,7 @@ Required in every deployment:
 | `BETTER_AUTH_SECRET` | Secret for signing and encryption. Generate it with `openssl rand -base64 32`. |
 | `BETTER_AUTH_RP_ID` | Passkey domain, without `https://` (e.g. `client-frontend.example.com`, or `localhost` in dev). |
 | `BETTER_AUTH_RP_NAME` | App name shown in passkey prompts. |
-| `CLIENT_URL` | Frontend URL. Allowed by CORS and used as the JWT audience. |
+| `ALLOWED_ORIGINS` | Comma-separated frontend origins. Used for CORS, trusted redirects, passkey origins, and the JWT audience. |
 | `DATABASE_URL` | PostgreSQL connection string. |
 | `RESEND_API_KEY` | Resend API key. |
 | `EMAIL_FROM` | Verified sender address, e.g. `no-reply@example.com`. The display name comes from `fromName` in the templates' `config.json`. |

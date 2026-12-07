@@ -72,7 +72,7 @@ HTML and subjects come from Handlebars files via `src/lib/email-templates.ts`. D
 
 ### Config & redaction
 
-- `src/config/app.config.ts` centralizes CORS origins (`getAllowedOrigins`), port/host parsing with validation, and reads `CLIENT_URL`.
+- `src/config/app.config.ts` centralizes CORS origins (`getAllowedOrigins`), port/host parsing with validation, and reads `ALLOWED_ORIGINS`.
 - `src/lib/redaction.ts` provides `maskEmail` and `maskIpAddress`; `src/lib/scrub.ts` scrubs free text, paths and IDs.
 
 ### Error reporting (`src/lib/error-reporting.ts`)

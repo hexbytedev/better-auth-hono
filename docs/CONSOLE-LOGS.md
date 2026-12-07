@@ -27,7 +27,7 @@ Purpose:
 | 10 | `src/auth.ts` | 220 | `hooks.before`, fraud check on sign-up | Server | `log` | `Checking IP: 203.0.x.x for email: ja***@example.com` | Traces the IP step of the fraud check (masked values) on every screened sign-up | Debug |
 | 11 | `src/config/app.config.ts` | 46 | `parseNumber()` | Server | `warn` | `Invalid <NAME>: "<value>". Using default: <n>` | A numeric env var is not a number | Config warning |
 | 12 | `src/config/app.config.ts` | 56 | `parseNumber()` | Server | `warn` | `<NAME> <n> is outside [min, max]. Using default: <n>` | A numeric env var is out of range | Config warning |
-| 13 | `src/config/app.config.ts` | 114 | `normalizeOrigin()` | Server | `warn` | `[CORS] Ignoring origin with no usable value` | An `ALLOWED_ORIGINS` / `CLIENT_URL` entry has an opaque origin | Config warning |
+| 13 | `src/config/app.config.ts` | 114 | `normalizeOrigin()` | Server | `warn` | `[CORS] Ignoring origin with no usable value` | An `ALLOWED_ORIGINS` entry has an opaque origin | Config warning |
 | 14 | `src/config/app.config.ts` | 119 | `normalizeOrigin()` | Server | `warn` | `[CORS] Ignoring invalid origin entry` | An origin entry is not a valid URL | Config warning |
 | 15 | `src/lib/sentry.ts` | 82 | `tracesSampleRateOf()` | Server | `warn` | `[Sentry] Invalid SENTRY_TRACES_SAMPLE_RATE ... Tracing is off.` | The sample rate is not a number in [0, 1] | Config warning |
 | 16 | `src/lib/sentry.ts` | 92 | `initSentry()` | Server | `log` | `[Sentry] Off (SENTRY_DSN not set)` | Shows that errors only go to the log | Startup info |

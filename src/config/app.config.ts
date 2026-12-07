@@ -5,7 +5,7 @@ const DEFAULT_APP_PORT = 8558;
 
 import { requireEnv } from "../lib/env";
 
-const CLIENT_URL = requireEnv("CLIENT_URL");
+const ALLOWED_ORIGINS = requireEnv("ALLOWED_ORIGINS");
 
 /**
  * Safely trim a string value, handling undefined/null
@@ -124,13 +124,10 @@ function normalizeOrigin(value: string): string | null {
 /**
  * Get allowed origins from environment variables, normalized to the exact form
  * browsers send (scheme://host[:port]) so the CORS / trustedOrigins comparison
- * works even if CLIENT_URL/ALLOWED_ORIGINS have a trailing slash, path, or
- * mixed case.
+ * works even if ALLOWED_ORIGINS has a trailing slash, path, or mixed case.
  */
 export function getAllowedOrigins(): string[] {
-	const raw = [CLIENT_URL, ...parseCommaSeparated(process.env.ALLOWED_ORIGINS)].filter(
-		(value) => value.length > 0,
-	);
+	const raw = parseCommaSeparated(ALLOWED_ORIGINS).filter((value) => value.length > 0);
 
 	const normalized = raw.map(normalizeOrigin).filter((origin): origin is string => origin !== null);
 

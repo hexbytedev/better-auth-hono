@@ -6,8 +6,7 @@ const smokeTestEnv: Record<string, string> = {
 	BETTER_AUTH_SECRET: "smoke-test-secret-value-with-enough-length",
 	BETTER_AUTH_RP_ID: "localhost",
 	BETTER_AUTH_RP_NAME: "Smoke Test App",
-	CLIENT_URL: "http://localhost:3000",
-	ALLOWED_ORIGINS: "http://localhost:3000, http://localhost:3001",
+		ALLOWED_ORIGINS: "http://localhost:3000, http://localhost:3001",
 	DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/smoke_test",
 	RESEND_API_KEY: "re_test_smoke",
 	EMAIL_FROM: "no-reply@example.com",
@@ -124,12 +123,12 @@ describe("application smoke tests", () => {
 	test("health endpoint responds successfully with CORS headers", async () => {
 		const response = await request("/api/health", {
 			headers: {
-				Origin: smokeTestEnv.CLIENT_URL,
+				Origin: "http://localhost:3000",
 			},
 		});
 
 		expect(response.status).toBe(200);
-		expect(response.headers.get("access-control-allow-origin")).toBe(smokeTestEnv.CLIENT_URL);
+		expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
 
 		const body = (await response.json()) as HealthResponse;
 		expect(body.status).toBe("ok");
