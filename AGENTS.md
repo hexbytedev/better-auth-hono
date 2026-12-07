@@ -1,209 +1,131 @@
 # AGENTS.md
 
-## Guidance for agentic coding in this repo
+Audience: anyone, human or agent, who changes this repository. Operators who deploy the Docker image read
+`README.md`. Email designers read `templates/email/README.md`.
 
-## Project Overview
+This file is the single entry point. It holds the hard constraints, the commands, the definition of done and links
+to topic docs. Everything else lives in the linked docs.
 
-- Runtime: Bun (server) with Hono, Better-Auth, Drizzle ORM, PostgreSQL.
-- Entry: `src/index.ts` (env load, Sentry init via `src/instrument.ts`, routing, CORS).
-- Error reporting: `src/lib/error-reporting.ts` + `src/lib/error-codes.ts` (coded log lines and Sentry events).
-- Auth: `src/auth.ts` (Better-Auth config, hooks, plugins).
-- DB: `src/db/*` (Drizzle schema and db setup).
-- Internal API: `src/routes/users.route.ts` + `src/services/user.service.ts`.
-- Email integration: `src/lib/email.ts` (sending) and `src/lib/email-templates.ts` (Handlebars loader; default templates in `templates/email/`).
+## Hard constraints
 
-## Agent Rules & Guidance
+1. Use Bun for everything (install, run, test). Do not use Node, npm, yarn or pnpm.
+2. Do not read, list, search or modify any path that `.gitignore` matches. The only exceptions are `.env.sample`
+   and `.env.example`. The full rules are in "Access rules" at the end of this file.
+3. Do not write to `dist/`. `bun run build` writes there, so run it only with the user's permission.
+4. Do not change Better Auth itself. Put all customization in `src/auth.ts` and the code around it.
+5. Read env vars at module scope only, through the helpers in `src/lib/env.ts`, so that `checkEnv()` sees them at
+   startup. Never read them inside a request handler.
+6. Report request-time errors with `reportServerError(code, error, ids)` and warnings with
+   `logServerWarning(code, error?, ids?)`. Never call `console.error(error)` or `Sentry.captureException` directly:
+   a raw error can carry SQL parameters, headers or tokens.
+7. Give each new report call its own new code in `src/lib/error-codes.ts`. Never reuse or renumber a code.
+8. Use `console.log` and `console.warn` only for startup info and config warnings.
+9. Never return raw database rows from a route. Shape the response through the service DTOs
+   (`UserResponseSchema`).
+10. Never log secrets, full credentials, full email addresses or full IP addresses.
+11. Never use `any`. Use `unknown` only for values that are truly untyped (caught errors,
+    `Record<string, unknown>`), and narrow it with a type guard before use.
+12. Never use the em dash character (U+2014) in code comments, docs, Markdown, `.env.sample`, shell comments or
+    OpenAPI description strings. Use a comma, colon, semicolon, parentheses or a separate sentence instead. Do not
+    replace it with `-` or `--`. `src/repo-rules.test.ts` checks this.
+13. Update the docs in the same change as the code. A change to a `console.*` call or a report call updates
+    `docs/CONSOLE-LOGS.md`. A new env var updates `.env.sample` (`src/repo-rules.test.ts` checks this).
+14. Tests that import `src/index.ts` or `src/auth.ts` must set the full fake env first, as
+    `src/index.smoke.test.ts` does. Otherwise `checkEnv()` fails.
+15. Make the smallest change that completes the task fully. When you add, change or remove a feature, update or
+    delete everything it touches (code, tests, env vars, docs) in the same change. No half-done work and no
+    unrelated refactoring.
+16. Write a comment only where the code does not explain itself: short, plain words that say why. Do not restate
+    the code, and do not leave comments about the change itself ("moved", "new", "fixed").
 
-- Claude Code guidance is in `CLAUDE.md` (commands + architecture); reusable workflow skills live in `.claude/skills/` (`add-env-var`, `db-migration`, `add-auth-provider`).
-- No Cursor rules found in `.cursor/rules/` or `.cursorrules`.
-- No Copilot instructions found in `.github/copilot-instructions.md`.
+## Project overview
 
-## Required Environment
+A deployable Better Auth server wrapped in Hono, running on Bun, with Drizzle ORM over PostgreSQL and Resend for
+email. It ships as one Docker image. The design rule: keep Better Auth unmodified and customize around it.
 
-- Many env vars are required at module import (app fails fast).
-- Use `.env.sample` as the authoritative env template; use `README.md` for deployment and workflow notes.
-- `drizzle.config.ts` explicitly loads `.env.local`, so Drizzle commands require explicit permission before reading that ignored file.
+- Entry: `src/index.ts` (env, Sentry init, routing, CORS).
+- Auth config: `src/auth.ts`.
+- Database: `src/db/`.
+- Internal user API: `src/routes/users.route.ts` and `src/services/user.service.ts`.
 
-### Adding a New Environment Variable
+## Commands
 
-When adding a new env var, make changes in three places:
-
-1. **`src/lib/env.ts`**: Use one of three helpers:
-   - `requireEnv("NAME")`: app won't start without it (security-critical, DB credentials, API keys). Multiple missing vars are collected and reported together.
-   - `envWithDefault("NAME", "default")`: has a safe fallback for local dev (e.g. `JWT_EXPIRATION_TIME`, `TOTP_ISSUER_NAME`). Logs a notice when default is used.
-   - Numeric vars instead use `parseNumber` in `src/config/app.config.ts` (e.g. `TOKEN_EXPIRATION_SECONDS`, `APP_PORT`). It falls back to the default silently when unset, and warns on an invalid or out-of-range value.
-   - `optionalEnv("NAME")`: truly optional, returns `undefined` if not set (e.g. feature flags, optional API URLs).
-
-2. **`.env.sample`**: Add the variable with a comment block explaining its purpose, format, and default value. Use the same section header style as existing entries.
-
-3. **Usage site**: Read it at module scope in the file that needs it (e.g. `src/auth.ts`, `src/lib/email.ts`, `src/db/index.ts`).
-
-**How to judge required vs optional:**
-
-- `requireEnv` if the app cannot function without it (auth secrets, database URL, email credentials).
-- `envWithDefault` if local dev can work with a reasonable fallback but production should set it explicitly (token expiry, dev-only URLs).
-- `optionalEnv` if it genuinely enables/disables a non-critical feature (fraud check URL, Sentry DSN).
-
-**Important:** Keep all `requireEnv` / `envWithDefault` / `optionalEnv` calls at module scope, not inside request handlers. This ensures `checkEnv()` in `src/index.ts` catches missing vars before the server starts.
-
-## Commands (Bun)
-
-Install
+Install and run:
 
 - `bun install`
+- `bun run dev`: start with hot reload.
+- `bun run build`: bundle into `dist/` (see constraint 3). `bun run start` runs the bundle.
 
-Run (dev)
+Check:
 
-- `bun run dev` (hot reload)
+- `bun run lint`: Biome check with fixes. `bun run lint:check`: check only.
+- `bun run format`: Biome format with fixes.
+- `bun run typecheck`: `tsc` without output.
+- `bun run test`: all tests. One file: `bun test src/index.smoke.test.ts`. One test: `bun test -t "<name>"`.
+- `bun run check`: `lint:check`, `typecheck` and `test`, stopping at the first failure.
 
-Build
+Database (each reads `DATABASE_URL` from `.env.local`, so ask the user before running one):
 
-- `bun run build` (Bun build into `dist/`)
-- `bun run start` (runs `dist/index.js`)
+- `bun run push`: sync `src/db/schema.ts` to the database. It prompts before risky changes, so it needs a TTY.
+- `bun run generate`: optional; record the change as versioned SQL in `drizzle/`.
+- `bun run studio`: open Drizzle Studio.
 
-Lint/Format
+CI (`.github/workflows/ci.yml`) runs `bun run check`, `bun run build` and `bun audit --audit-level=high` on every
+push and pull request. There is no pre-commit hook: run `bun run lint` before you commit, or CI fails.
 
-- `bun run lint` (Biome check + write fixes)
-- `bun run lint:check` (Biome check only)
-- `bun run format` (Biome format + write)
+## Definition of done
 
-DB (Drizzle)
+A change is done when:
 
-- `bun run push` (wrapper for `bunx drizzle-kit push` that syncs the schema to the DB; interactive, so it prompts on changes it can't apply automatically)
-- `bun run generate` (wrapper for `bunx drizzle-kit generate`, optionally emits versioned SQL into `drizzle/`)
-- `bun run studio` (wrapper for `bunx drizzle-kit studio`, opens Drizzle Studio)
+1. `bun run check` passes.
+2. `git status` shows only the files the task meant to change.
+3. Docs affected by the change are updated (constraint 13).
 
-Tests
+## Session routine
 
-- `bun run test`
-- Single file: `bun test src/index.smoke.test.ts`
-- Single test name: `bun test -t "application smoke tests"`
+Start of a session:
 
-CI
+1. For a task that touches several files, fill in the task contract (`docs/harness/task-contract.md`).
+2. Read the decisions in `docs/decisions/` that touch the task.
+3. Run `bun run check`, so you know the state before you change anything.
 
-- GitHub Actions runs CI (on push and pull requests) with `bun run lint:check`, `bun run build`, `bun run test`, and `bun audit --audit-level=high`.
-- A separate workflow builds and pushes the single Docker image (serves the app; sets up the DB schema via the `push` command) on tag pushes or manual `workflow_dispatch`.
+End of a session:
 
-## Code Style Guidelines
+1. Run the definition of done.
+2. Remove debug output and scratch files.
+3. If a check or a review caught a mistake, add a row to `docs/harness/failure-log.md`.
+4. Commit only when the user asks.
 
-### Formatting (Biome)
+## Topic docs
 
-- Indentation: tabs.
-- Line width: 100.
-- Quotes: double.
-- Semicolons: always.
-- Run `bun run lint` before commits.
+Read a doc only when its condition applies:
 
-### TypeScript
+| Read this | When |
+| --- | --- |
+| `docs/ARCHITECTURE.md` | You need the boot order, the auth hooks, the database layer or the deployment model. |
+| `docs/CODE-STYLE.md` | You write code, tests or Markdown. |
+| `docs/ERROR-REPORTING.md` | You add, move or remove an error or warning report. |
+| `docs/CONSOLE-LOGS.md` | You add, move or remove a `console.*` call. |
+| `.claude/skills/add-env-var/SKILL.md` | You add an env var. |
+| `.claude/skills/db-migration/SKILL.md` | You change the database schema. |
+| `.claude/skills/add-auth-provider/SKILL.md` | You add a social provider, a plugin or an auth email. |
+| `templates/email/README.md` | You change an email template. |
+| `docs/decisions/` | You are about to change a design decision. |
+| `docs/releases/` | You prepare a release or change something operators must act on. |
+| `docs/harness/` | You plan a task, log a failure, or work on the harness itself. |
 
-- `tsconfig.json` has `strict: true`.
-- Keep types explicit where inference is unclear.
-- Never use `any` or `unknown`. Always provide explicit types for runtime values from external sources (e.g. `res.json()`, `fetch()` responses). Use type assertions (`as Type`) or typed wrappers instead.
-- Prefer `Record<string, unknown>` over `{}` and use proper type guards when dealing with dynamic data.
+## Access rules
 
-### Imports
+These rules protect secrets and keep agents out of large generated directories. `.claude/settings.json` enforces
+part of them for Claude Code; the rest relies on these rules.
 
-- Use ESM imports.
-- Order: external packages first, then internal `./`/`../` imports.
-- Avoid circular dependencies.
-
-### Naming Conventions
-
-- Files: kebab or dot-separated (`users.route.ts`, `app.config.ts`).
-- Functions/vars: `camelCase`.
-- Types/interfaces: `PascalCase`.
-- Constants: `UPPER_SNAKE_CASE` for config/env values.
-- Routes: keep route instances named with `*Route` suffix.
-
-### Error Handling & Observability
-
-- Fail fast for missing required env vars (throw early at module scope).
-- Report request-time errors with `reportServerError(code, error, ids)` and warnings with
-  `logServerWarning(code, error?, ids?)` from `src/lib/error-reporting.ts`. Never call `console.error(error)` or
-  `Sentry.captureException` directly: the raw error can carry SQL parameters, headers or tokens.
-- Each call site gets its own code in `src/lib/error-codes.ts` (blocks of 100 per area). Never reuse or renumber a
-  code. Pass only `ErrorIds` keys; `email` and `ip` are masked by the helper. See `docs/ERROR-REPORTING.md`.
-- Plain `console.log` / `console.warn` is only for startup info and config warnings (see `docs/CONSOLE-LOGS.md`).
-- For user-facing API errors, return structured JSON with `success: false`.
-
-### API Patterns
-
-- Use Zod for request validation (`@hono/zod-validator`).
-- Services should shape safe responses (see `UserResponseSchema`).
-- Avoid exposing sensitive fields (passwords, secrets, tokens).
-
-### Security
-
-- Internal APIs are protected with Basic Auth middleware.
-- Use `timingSafeEqual` in auth middleware (see existing pattern).
-- Do not log secrets or full credentials.
-
-### DB/Drizzle
-
-- Schema lives in `src/db/schema.ts`.
-- Prefer typed `select` projections and return safe DTOs.
-- For schema changes, edit `src/db/schema.ts` then run `bun run push` to sync it to the DB (`bun run generate` optionally records
-  versioned SQL in `drizzle/`).
-
-### Better-Auth
-
-- Keep Better-Auth config centralized in `src/auth.ts`.
-- Hooks should be defensive: wrap external API calls with try/catch.
-- Use `APIError` for validation/fraud-blocking flows.
-
-### Hono Routing
-
-- Use `Hono` routers per feature and mount in `src/index.ts`.
-- Use `app.route("/path", router)`.
-- Keep CORS configuration centralized (`src/config/app.config.ts`).
-
-### Comments
-
-- Comments are used to explain non-obvious behavior or flows.
-- Prefer self-describing code; only add comments when clarity needs it.
-- Never use the em dash character (U+2014) in comments or inline comments; use proper punctuation (see Markdown Formatting below).
-
-## Markdown Formatting (for README and docs)
-
-- Use ATX headers only (`#`, `##`, `###`). Do not use setext-style underlined headers.
-- Insert an extra blank line between a header and the first following paragraph or list.
-- Use `-` (dash) for list bullets. Do not use double em-dash characters in place of bullets.
-- Never use the em dash character (U+2014) in docs or Markdown files. Use proper punctuation instead: a comma, colon, semicolon, parentheses, or a separate sentence, whichever fits the meaning. Do not substitute a hyphen or double hyphen (`-`, `--`) for it.
-- Keep phrasing concise and avoid repeating the same claim multiple times in the same document.
-
-## When Adding Tests (Recommended Pattern)
-
-- Use file naming like `*.test.ts` in `src/` or `tests/`.
-- If using Bun test:
-  - All tests: `bun test`
-  - Single file: `bun test path/to/file.test.ts`
-  - Single test name: `bun test -t "name"`
-- Update `package.json` with a `test` script if added.
-
-## Common Files to Check
-
-- `package.json` for scripts and dependencies.
-- `biome.json` for lint/format rules.
-- `.env.sample` for required environment variables and defaults.
-- `drizzle.config.ts` for Drizzle env-loading behavior.
-- `README.md` for deployment and workflow details.
-
-## Working Agreements for Agents
-
-- Do not modify `dist/` manually (generated output).
-- Avoid editing `.env*` files unless explicitly requested.
-- Keep changes focused; follow existing patterns in the file you edit.
-- If unsure about behavior, read the relevant source files first.
-
-## Access Controls - Denylist & Allowlist
-
-- Treat the repository `.gitignore` patterns as a strict denylist for agent file access unless a specific file is explicitly allowed.
-- By default the agent MUST NOT read, search, list, or modify any path that matches `.gitignore` patterns (examples: `node_modules/`, `dist/`, `.env`, `.env.local`, `.env.zyntime`, `coverage/`, `*.log`).
-- Explicit allowlist: the only ignored files currently permitted for read access are `.env.sample` and `.env.example` (these were allowed by the repository owner). Any other ignored file requires explicit per-path permission.
-- For glob or recursive operations (e.g., `**/*`, `src/**`): if a glob can match any denylisted path the agent must refuse and request a narrower include pattern or explicit allow for the relevant paths.
-- For Bash commands: the agent will refuse to run commands that would read or write denylisted paths (for example `cat .env`, `rm -rf node_modules`, or commands that produce output in `dist/`) unless the user explicitly permits the specific command and the exact paths it will touch.
-- Negated `.gitignore` entries (lines starting with `!`) are NOT automatically allowed. Treat them as denied unless the exact file path is added to the allowlist by the user.
-- How to request access: provide an explicit, single-path allow request (for example: `allow: path/to/file`) or add the path to the repo owner provided allowlist; the agent will then permit reads on that path only.
-- When refusing access, the agent must explain which `.gitignore` pattern blocked the request and how to grant permission safely (exact path or change to `.gitignore`).
-
-These rules are enforced to protect secrets and reduce accidental operations against large or generated directories. Follow them strictly when writing or running automation hooks.
+- Treat every `.gitignore` pattern as a denylist (for example `node_modules/`, `dist/`, `.env`, `.env.local`,
+  `coverage/`, `*.log`).
+- Allowlist: `.env.sample` and `.env.example` may be read. Any other ignored path needs the user's explicit
+  permission for that exact path.
+- Negated `.gitignore` entries (lines starting with `!`) are not allowed automatically.
+- Refuse a glob or recursive search that can match a denied path. Ask for a narrower pattern instead.
+- Refuse a shell command that reads or writes a denied path (for example `cat .env`, `rm -rf node_modules`, or a
+  command that writes `dist/`), unless the user permits that exact command and path.
+- When you refuse, name the `.gitignore` pattern that blocks the request and say how to grant access: an explicit
+  `allow: <path>` from the user, or a change to `.gitignore`.

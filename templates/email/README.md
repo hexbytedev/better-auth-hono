@@ -1,5 +1,8 @@
 # Email templates: rules for custom design
 
+Audience: designers and developers who change the email templates. Operators who mount their own folder start
+with step 4 of "Deploy with Docker" in the main README.
+
 **Read this carefully before changing any file in this directory.** You may change everything visual and every word of copy. You may NOT remove, rename or move the required parts listed below. If you do, the server refuses to start (by design), so a broken email never reaches a user.
 
 ## How it works

@@ -3,21 +3,7 @@ run-name: ${{ github.actor }} is running CI on ${{ github.ref }}
 
 on:
   push:
-    paths:
-      - '**/*.ts'
-      - '**/*.js'
-      - 'package.json'
-      - 'bun.lock'
-      - 'templates/**'
-      - '.github/workflows/*.yml'
   pull_request:
-    paths:
-      - '**/*.ts'
-      - '**/*.js'
-      - 'package.json'
-      - 'bun.lock'
-      - 'templates/**'
-      - '.github/workflows/*.yml'
 
 # Prevents multiple workflow runs for the same ref/PR
 concurrency:
@@ -52,14 +38,11 @@ jobs:
       - name: ⚡ Install dependencies (with bun)
         run: bun install --frozen-lockfile
 
-      - name: 🔍 Lint
-        run: bun run lint:check
+      - name: ✅ Check (lint, typecheck, test)
+        run: bun run check
 
       - name: 🏗️ Build
         run: bun run build
-
-      - name: 🧪 Test
-        run: bun run test
 
       - name: 🛡️ Audit dependencies
         run: bun audit --audit-level=high

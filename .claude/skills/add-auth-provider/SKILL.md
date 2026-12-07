@@ -46,4 +46,4 @@ that delegates to `src/lib/email.ts`:
 ## Verify
 
 Update `smokeTestEnv` / `clearedEnvKeys` in `src/index.smoke.test.ts` so the module still passes
-`checkEnv()`, then run `bun run test` and `bun run lint`.
+`checkEnv()`. Add a row to `docs/harness/capabilities.md` for the new behavior, then run `bun run check`.
