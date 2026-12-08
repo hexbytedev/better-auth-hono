@@ -62,6 +62,10 @@ never leave the server.
   connection comes from a `TRUSTED_PROXIES` entry (exact IP or CIDR, IPv4 or IPv6, matched with `ipaddr.js`).
   The reverse proxy is the trust boundary. Behind Cloudflare, nginx restores the visitor IP and sends it as
   `X-Real-IP` (see "Running behind nginx / Cloudflare" in the README).
+- `getClientIP()` returns each IP in one form (IPv6 compressed, IPv4-mapped IPv6 as IPv4, any port dropped) and
+  treats a header value that is not an IP as missing. `src/index.ts` passes the result to Better Auth in
+  `x-verified-client-ip`, the only header its rate limiter reads. Better Auth puts requests whose IP it cannot
+  parse into one shared counter per path, so only a real IP may reach it.
 
 ## Email (`src/lib/email.ts`, `src/lib/email-templates.ts`)
 
@@ -77,7 +81,8 @@ never leave the server.
 ## Config and redaction
 
 - `src/config/app.config.ts`: CORS origins (`getAllowedOrigins`), port and host parsing with validation,
-  token and OTP expiry, and the session timers (`SESSION_EXPIRES_IN`, `SESSION_UPDATE_AGE`, `SESSION_FRESH_AGE`).
+  token and OTP expiry, the session timers (`SESSION_EXPIRES_IN`, `SESSION_UPDATE_AGE`, `SESSION_FRESH_AGE`) and
+  the rate limit (`RATE_LIMIT`, requests per unit such as `100M` for 100 per minute).
 - `src/lib/redaction.ts`: `maskEmail`, `maskIpAddress`. `src/lib/scrub.ts`: scrubs free text, paths and IDs.
 
 ## Error reporting

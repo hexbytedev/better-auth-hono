@@ -16,7 +16,8 @@ States: `passing` (a test proves it), `untested` (no test yet), `manual` (checke
 | `GET /` advertises the auth docs and the Basic Auth state | `src/index.ts` | `index.smoke.test.ts`: "root endpoint advertises auth docs and disabled basic auth" | passing |
 | `/api/docs` is mounted | `src/index.ts` | `index.smoke.test.ts`: "unified API docs endpoint is mounted" | passing |
 | An unhandled route error returns 500 JSON and reports `E1001` | `src/index.ts` `app.onError` | none | untested |
-| Numeric env vars fall back on invalid or out-of-range values | `src/config/app.config.ts` `parseNumber` | none | untested |
+| Numeric env vars fall back on invalid or out-of-range values | `src/config/app.config.ts` `parseNumber` | `app.config.test.ts`: "parseNumber" | passing |
+| `RATE_LIMIT` is read as requests per unit (`100M`, `100h`); an invalid value or a leftover `RATE_LIMIT_WINDOW` / `RATE_LIMIT_MAX` stops the boot; only `"false"` turns rate limiting off | `src/config/app.config.ts` `parseRateLimit` | `app.config.test.ts`: "parseRateLimit", "rate limit settings at startup" | passing |
 | CORS origins are normalized; invalid entries are dropped | `src/config/app.config.ts` `getAllowedOrigins` | none | untested |
 | Cookie attributes follow `COOKIE_SAME_SITE` and `COOKIE_SECURE` | `src/auth.ts` (cookie block) | none | untested |
 
@@ -59,7 +60,8 @@ States: `passing` (a test proves it), `untested` (no test yet), `manual` (checke
 | `/api/users/*` returns 200, 404 and 500 with safe DTOs | `src/routes/users.route.ts` | none | untested |
 | Right credentials pass; wrong, partial or missing ones answer 401, fast and in constant time | `src/middleware/api-key.middleware.ts` `validateBasicAuth` | `api-key.middleware.test.ts`: "validateBasicAuth" | passing |
 | `API_ALLOWED_IPS` blocks other IPs (exact and CIDR) | `src/middleware/api-key.middleware.ts` | none | untested |
-| Proxy headers are trusted only from `TRUSTED_PROXIES` (IPv4 and IPv6, exact and CIDR) | `src/middleware/api-key.middleware.ts` `getClientIP` | none | untested |
+| Proxy headers are trusted only from `TRUSTED_PROXIES` (IPv4 and IPv6, exact and CIDR) | `src/middleware/api-key.middleware.ts` `getClientIP` | `api-key.middleware.test.ts`: "getClientIP" | passing |
+| The client IP is canonical (IPv6 compressed, IPv4-mapped as IPv4, port dropped); a header that is not an IP counts as missing | `src/middleware/api-key.middleware.ts` `normalizeIP` | `api-key.middleware.test.ts`: "getClientIP" | passing |
 
 ## Error reporting
 

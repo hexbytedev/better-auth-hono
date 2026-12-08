@@ -108,3 +108,83 @@ describe("validateBasicAuth", () => {
 		expect(w1503Count()).toBe(200);
 	});
 });
+
+describe("getClientIP", () => {
+	// A separate module instance, because TRUSTED_PROXIES is read at module load.
+	const PROXY_V4 = "10.0.0.1";
+	const PROXY_V6 = "2001:db8:ffff::5";
+	let ipApp: Hono;
+
+	beforeAll(async () => {
+		original.set("TRUSTED_PROXIES", process.env.TRUSTED_PROXIES);
+		process.env.TRUSTED_PROXIES = `${PROXY_V4}, 2001:db8:ffff::/48`;
+
+		const specifier = "./api-key.middleware.ts?client-ip-test";
+		const { getClientIP }: typeof import("./api-key.middleware") = await import(specifier);
+		ipApp = new Hono();
+		ipApp.get("/ip", (c) => c.text(getClientIP(c)));
+	});
+
+	// getConnInfo from hono/bun reads the TCP address from env.requestIP, which
+	// Bun.serve passes in production. Null stands for no socket information.
+	async function clientIP(socket: string | null, headers: Record<string, string> = {}) {
+		const env = {
+			requestIP: () => (socket === null ? null : { address: socket, family: "", port: 40000 }),
+		};
+		return (await ipApp.request("/ip", { headers }, env)).text();
+	}
+
+	function w1501Count(): number {
+		return warnSpy.mock.calls.filter(([line]) => String(line).startsWith("[W1501]")).length;
+	}
+
+	test("a direct client gets its socket address; forwarded headers are ignored", async () => {
+		const headers = { "X-Real-IP": "198.51.100.1", "X-Forwarded-For": "198.51.100.2" };
+		expect(await clientIP("203.0.113.9", headers)).toBe("203.0.113.9");
+		expect(await clientIP("2001:db8:1::9", headers)).toBe("2001:db8:1::9");
+	});
+
+	test("a trusted proxy's X-Real-IP is used, over IPv4 and IPv6", async () => {
+		expect(await clientIP(PROXY_V4, { "X-Real-IP": "198.51.100.1" })).toBe("198.51.100.1");
+		expect(await clientIP(PROXY_V6, { "X-Real-IP": "2001:db8:2::1" })).toBe("2001:db8:2::1");
+		// The proxy itself may connect over an IPv4-mapped IPv6 socket.
+		expect(await clientIP(`::ffff:${PROXY_V4}`, { "X-Real-IP": "198.51.100.1" })).toBe(
+			"198.51.100.1",
+		);
+	});
+
+	test("without X-Real-IP, a trusted proxy's first X-Forwarded-For entry is used", async () => {
+		const headers = { "X-Forwarded-For": "198.51.100.3, 10.0.0.7" };
+		expect(await clientIP(PROXY_V4, headers)).toBe("198.51.100.3");
+	});
+
+	test("IPv6 is written in one form, and IPv4-mapped IPv6 becomes IPv4", async () => {
+		expect(await clientIP("2001:0DB8:0000:0000:0000:0000:0000:0001")).toBe("2001:db8::1");
+		expect(await clientIP("::ffff:203.0.113.9")).toBe("203.0.113.9");
+		expect(await clientIP("::FFFF:203.0.113.9")).toBe("203.0.113.9");
+		// The hex form of ::ffff:127.0.0.1. Stripping the prefix as text gave "7f00:1".
+		expect(await clientIP(PROXY_V4, { "X-Real-IP": "::ffff:7f00:1" })).toBe("127.0.0.1");
+	});
+
+	test("a port after the address is dropped", async () => {
+		expect(await clientIP(PROXY_V4, { "X-Real-IP": "198.51.100.1:5678" })).toBe("198.51.100.1");
+		expect(await clientIP(PROXY_V4, { "X-Real-IP": "[2001:db8::1]:5678" })).toBe("2001:db8::1");
+		expect(await clientIP(PROXY_V4, { "X-Forwarded-For": "[2001:db8::2]" })).toBe("2001:db8::2");
+	});
+
+	test("a proxy header that is not an IP counts as missing, never as a client IP", async () => {
+		for (const value of ["unknown", "127.1", "1", "0x7f.0.0.1", "198.51.100.1:", "[::1"]) {
+			expect(await clientIP(PROXY_V4, { "X-Real-IP": value })).toBe(PROXY_V4);
+		}
+		const headers = { "X-Real-IP": "unknown", "X-Forwarded-For": "198.51.100.4" };
+		expect(await clientIP(PROXY_V4, headers)).toBe("198.51.100.4");
+	});
+
+	test("with no socket address, X-Real-IP is used with W1501, if it is an IP", async () => {
+		expect(await clientIP(null, { "X-Real-IP": "::ffff:198.51.100.1" })).toBe("198.51.100.1");
+		expect(w1501Count()).toBe(1);
+		expect(await clientIP(null, { "X-Real-IP": "unknown" })).toBe("unknown");
+		expect(await clientIP(null)).toBe("unknown");
+		expect(w1501Count()).toBe(1);
+	});
+});

@@ -40,6 +40,9 @@ const clearedEnvKeys = [
 	"SESSION_UPDATE_AGE",
 	"SESSION_FRESH_AGE",
 	"SENTRY_SEND_DEFAULT_PII",
+	"RATE_LIMIT",
+	"RATE_LIMIT_WINDOW",
+	"RATE_LIMIT_MAX",
 ] as const;
 
 type AppModule = {

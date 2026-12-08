@@ -1,9 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { invalidEnvMessages } from "../lib/env";
-import { parseDuration } from "./app.config";
+import { parseDuration, parseNumber, parseRateLimit } from "./app.config";
 
 const options = {
 	min: 60,
@@ -52,6 +52,160 @@ describe("parseDuration", () => {
 		const added = invalidEnvMessages().slice(before);
 		expect(added).toHaveLength(4);
 		expect(added[1]).toContain("outside the allowed range of 1M to 365D");
+	});
+});
+
+describe("parseNumber", () => {
+	const quiet = () => spyOn(console, "warn").mockImplementation(() => {});
+
+	test("returns the parsed value, or the default when empty", () => {
+		expect(parseNumber("20", 100, { min: 1 })).toBe(20);
+		expect(parseNumber(" 20 ", 100, { min: 1 })).toBe(20);
+		expect(parseNumber(undefined, 100, { min: 1 })).toBe(100);
+		expect(parseNumber("  ", 100, { min: 1 })).toBe(100);
+	});
+
+	test("falls back to the default and warns on a value that is not a number", () => {
+		const warn = quiet();
+		try {
+			expect(parseNumber("abc", 100, { min: 1, name: "TEST_NUMBER" })).toBe(100);
+			expect(warn.mock.calls[0][0]).toBe('Invalid TEST_NUMBER: "abc". Using default: 100');
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	test("falls back to the default and warns on an out-of-range value", () => {
+		const warn = quiet();
+		try {
+			expect(parseNumber("0", 100, { min: 1, name: "TEST_NUMBER" })).toBe(100);
+			expect(parseNumber("-5", 100, { min: 1, name: "TEST_NUMBER" })).toBe(100);
+			expect(parseNumber("11", 100, { min: 1, max: 10, name: "TEST_NUMBER" })).toBe(100);
+			expect(warn).toHaveBeenCalledTimes(3);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+});
+
+describe("parseRateLimit", () => {
+	test("returns undefined when the value is empty", () => {
+		expect(parseRateLimit(undefined)).toBeUndefined();
+		expect(parseRateLimit("   ")).toBeUndefined();
+	});
+
+	test("reads requests per second, minute, hour, day or week, case-insensitively", () => {
+		expect(parseRateLimit("100M")).toEqual({ max: 100, window: 60 });
+		expect(parseRateLimit("100m")).toEqual({ max: 100, window: 60 });
+		expect(parseRateLimit("5s")).toEqual({ max: 5, window: 1 });
+		expect(parseRateLimit("100h")).toEqual({ max: 100, window: 3600 });
+		expect(parseRateLimit("1000D")).toEqual({ max: 1000, window: 86400 });
+		expect(parseRateLimit("5000w")).toEqual({ max: 5000, window: 604800 });
+		expect(parseRateLimit(" 20 M ")).toEqual({ max: 20, window: 60 });
+	});
+
+	test("reports malformed values, a missing unit and a count below 1", () => {
+		const before = invalidEnvMessages().length;
+		const values = [
+			"100",
+			"M",
+			"100X",
+			"100/1M",
+			"100MM",
+			"1.5M",
+			"-5M",
+			"0M",
+			"99999999999999999999M",
+		];
+		for (const value of values) {
+			expect(parseRateLimit(value)).toBeUndefined();
+		}
+		const added = invalidEnvMessages().slice(before);
+		expect(added).toHaveLength(values.length);
+		expect(added[0]).toBe(
+			'RATE_LIMIT="100" is not a rate limit. Use a number of requests of 1 or more followed by S, M, H, D or W, such as 100M for 100 per minute.',
+		);
+	});
+});
+
+describe("rate limit settings at startup", () => {
+	// Runs the real config and the real checkEnv() in a fresh process.
+	async function startWith(env: Record<string, string>) {
+		const proc = Bun.spawn(
+			[
+				"bun",
+				"--no-env-file",
+				"-e",
+				`const c = await import("./src/config/app.config.ts");
+				 const { checkEnv } = await import("./src/lib/env.ts");
+				 checkEnv();
+				 console.log(JSON.stringify({ enabled: c.RATE_LIMIT_ENABLED, max: c.RATE_LIMIT_MAX, window: c.RATE_LIMIT_WINDOW }));`,
+			],
+			{
+				cwd: `${import.meta.dir}/../..`,
+				env: {
+					PATH: process.env.PATH ?? "",
+					HOME: process.env.HOME ?? "",
+					ALLOWED_ORIGINS: "http://localhost:3000",
+					...env,
+				},
+				stdout: "pipe",
+				stderr: "pipe",
+			},
+		);
+		const [stdout, stderr, code] = await Promise.all([
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+			proc.exited,
+		]);
+		return { ok: code === 0, output: stdout + stderr };
+	}
+
+	test("unset: rate limiting is on with 100 requests per minute", async () => {
+		const result = await startWith({});
+		expect(result.ok).toBe(true);
+		expect(result.output).toContain('{"enabled":true,"max":100,"window":60}');
+	});
+
+	test('RATE_LIMIT sets both values, and only "false" turns rate limiting off', async () => {
+		const on = await startWith({ RATE_LIMIT: "5h" });
+		expect(on.output).toContain('{"enabled":true,"max":5,"window":3600}');
+		const off = await startWith({ RATE_LIMIT: "5h", RATE_LIMIT_ENABLED: " FALSE " });
+		expect(off.output).toContain('{"enabled":false,"max":5,"window":3600}');
+		const other = await startWith({ RATE_LIMIT_ENABLED: "no" });
+		expect(other.output).toContain('"enabled":true');
+	});
+
+	test("an invalid RATE_LIMIT stops the start", async () => {
+		const result = await startWith({ RATE_LIMIT: "100" });
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain('RATE_LIMIT="100" is not a rate limit');
+	});
+
+	test("the replaced vars stop the start, with the RATE_LIMIT value that keeps the limit", async () => {
+		const both = await startWith({ RATE_LIMIT_WINDOW: "3600", RATE_LIMIT_MAX: "10" });
+		expect(both.ok).toBe(false);
+		expect(both.output).toContain(
+			"RATE_LIMIT_WINDOW and RATE_LIMIT_MAX are replaced by RATE_LIMIT. Remove them. To keep the current limit, set RATE_LIMIT=10H.",
+		);
+		const one = await startWith({ RATE_LIMIT_MAX: "10" });
+		expect(one.output).toContain(
+			"RATE_LIMIT_MAX is replaced by RATE_LIMIT. Remove it. To keep the current limit, set RATE_LIMIT=10M.",
+		);
+	});
+
+	test("a replaced window with no exact unit is refused and named", async () => {
+		const result = await startWith({ RATE_LIMIT_WINDOW: "30", RATE_LIMIT_MAX: "10" });
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain(
+			"RATE_LIMIT_WINDOW=30 has no exact RATE_LIMIT form: choose a limit per second, minute, hour, day or week.",
+		);
+	});
+
+	test("with RATE_LIMIT already set, a replaced var is still refused, without a suggestion", async () => {
+		const result = await startWith({ RATE_LIMIT: "10M", RATE_LIMIT_MAX: "10" });
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain("RATE_LIMIT_MAX is replaced by RATE_LIMIT. Remove it.\n");
 	});
 });
 

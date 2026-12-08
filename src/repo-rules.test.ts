@@ -27,8 +27,13 @@ describe("repo rules", () => {
 	});
 
 	test("every env var read in src/ is documented in .env.sample (AGENTS.md constraint 13)", () => {
-		// Set by the runtime, or read only to warn that it is ignored.
-		const notDocumented = new Set(["NODE_ENV", "SENTRY_SEND_DEFAULT_PII"]);
+		// Set by the runtime, or read only to report that it is ignored or replaced.
+		const notDocumented = new Set([
+			"NODE_ENV",
+			"SENTRY_SEND_DEFAULT_PII",
+			"RATE_LIMIT_WINDOW",
+			"RATE_LIMIT_MAX",
+		]);
 		const read =
 			/(?:requireEnv|envWithDefault|optionalEnv)\(\s*"([A-Z0-9_]+)"|process\.env\.([A-Z0-9_]+)|process\.env\["([A-Z0-9_]+)"\]/g;
 

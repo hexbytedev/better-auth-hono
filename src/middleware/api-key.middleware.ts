@@ -59,12 +59,28 @@ function parseIP(value: string): IPAddress | null {
 }
 
 /**
- * Normalize a client IP so the same host is represented identically no matter
- * which resolution path produced it. Strip the IPv4-mapped IPv6 prefix
- * (::ffff:1.2.3.4 -> 1.2.3.4), matching how the raw socket address is handled.
+ * Return a client IP in one canonical form, or null when the value is not an IP.
+ *
+ * Better Auth's rate limiter puts every request whose IP it cannot parse into one
+ * shared counter per path, so a value that is not a plain IP must never be passed
+ * on. IPv4-mapped IPv6 becomes plain IPv4 in both its dotted (::ffff:1.2.3.4)
+ * and hex (::ffff:102:304) forms. A port, as in "1.2.3.4:5678" or
+ * "[2001:db8::1]:5678", is dropped. IPv4 must be four decimal parts: ipaddr.js
+ * would also read "1" or "127.1" as an address.
  */
-function normalizeIP(value: string): string {
-	return value.trim().replace(/^::ffff:/i, "");
+function normalizeIP(value: string): string | null {
+	let candidate = value.trim();
+	const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(candidate);
+	if (bracketed) {
+		candidate = bracketed[1];
+	} else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(candidate)) {
+		candidate = candidate.slice(0, candidate.lastIndexOf(":"));
+	}
+
+	if (!ipaddr.IPv4.isValidFourPartDecimal(candidate) && !ipaddr.IPv6.isValid(candidate)) {
+		return null;
+	}
+	return parseIP(candidate)?.toString() ?? null;
 }
 
 /**
@@ -155,49 +171,48 @@ assertValidEntries(TRUSTED_PROXIES, "TRUSTED_PROXIES");
  * TRUSTED_PROXIES to nginx. See "Running behind nginx / Cloudflare" in the
  * README for a ready-to-use config.
  *
- * Every return path runs through normalizeIP() so the same host is
- * represented identically regardless of which branch produced it.
+ * Every value runs through normalizeIP(), so the same host is represented
+ * identically whichever branch produced it, and a value that is not an IP is
+ * treated as missing.
  */
 export function getClientIP(c: Context): string {
 	// 1. Get the actual TCP-level connection source (unspoofable)
-	let socketIP: string;
+	let socketIP: string | null = null;
 	try {
-		const connInfo = getConnInfo(c);
-		socketIP = connInfo.remote.address || "unknown";
+		socketIP = normalizeIP(getConnInfo(c).remote.address ?? "");
 	} catch {
 		// getConnInfo may fail in some edge cases (e.g., unix sockets)
-		socketIP = "unknown";
 	}
 
 	// 2. If the direct TCP connection is from a trusted proxy,
 	//    trust the X-Real-IP header the proxy set from its $remote_addr.
-	if (socketIP !== "unknown" && isTrustedProxy(socketIP)) {
-		const realIP = c.req.header("x-real-ip");
+	if (socketIP && isTrustedProxy(socketIP)) {
+		const realIP = normalizeIP(c.req.header("x-real-ip") ?? "");
 		if (realIP) {
-			return normalizeIP(realIP);
+			return realIP;
 		}
 
 		// Fallback: X-Forwarded-For; only safe here because the proxy
 		// overwrites it with $remote_addr (not $proxy_add_x_forwarded_for).
-		const forwardedFor = c.req.header("x-forwarded-for");
+		const forwardedFor = normalizeIP(c.req.header("x-forwarded-for")?.split(",")[0] ?? "");
 		if (forwardedFor) {
-			return normalizeIP(forwardedFor.split(",")[0]);
+			return forwardedFor;
 		}
 	}
 
-	// 3. Not a trusted proxy (direct connection bypassing the proxy).
-	//    Use the raw TCP address; this is the best we can do.
+	// 3. Not a trusted proxy (direct connection bypassing the proxy), or the
+	//    proxy sent no usable header. Use the TCP address.
 	//    Do NOT read any forwarded headers in this path.
-	if (socketIP !== "unknown") {
-		return normalizeIP(socketIP);
+	if (socketIP) {
+		return socketIP;
 	}
 
 	// 4. Last resort: X-Real-IP only if we couldn't get socket info.
 	//    This is a degraded state; log a warning.
-	const realIP = c.req.header("x-real-ip");
+	const realIP = normalizeIP(c.req.header("x-real-ip") ?? "");
 	if (realIP) {
 		logServerWarning(1501);
-		return normalizeIP(realIP);
+		return realIP;
 	}
 
 	return "unknown";

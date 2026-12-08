@@ -10,6 +10,9 @@ import { and, eq, ilike, inArray, not, or, sql } from "drizzle-orm";
 import {
 	getAllowedOrigins,
 	OTP_EXPIRATION_SECONDS,
+	RATE_LIMIT_ENABLED,
+	RATE_LIMIT_MAX,
+	RATE_LIMIT_WINDOW,
 	SESSION_EXPIRES_IN,
 	SESSION_FRESH_AGE,
 	SESSION_UPDATE_AGE,
@@ -113,11 +116,6 @@ const EMAIL_PASSWORD_ENABLED = process.env.EMAIL_PASSWORD_ENABLED?.trim().toLowe
 // Email OTP feature flag (Defaults to false unless explicitly "true"). When on, new accounts
 // verify their email with a code instead of a link (see emailVerification.sendVerificationEmail).
 const EMAIL_OTP_ENABLED = process.env.EMAIL_OTP_ENABLED?.trim().toLowerCase() === "true";
-
-// Rate limiting configuration
-const RATE_LIMIT_WINDOW = Number.parseInt(process.env.RATE_LIMIT_WINDOW?.trim() || "60", 10);
-const RATE_LIMIT_MAX = Number.parseInt(process.env.RATE_LIMIT_MAX?.trim() || "100", 10);
-const RATE_LIMIT_ENABLED = process.env.RATE_LIMIT_ENABLED?.trim().toLowerCase() !== "false";
 
 export const auth = betterAuth({
 	baseURL: SERVER_URL,

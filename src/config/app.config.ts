@@ -118,6 +118,66 @@ export function parseDuration(
 	return seconds;
 }
 
+/**
+ * Parse RATE_LIMIT, "<requests><unit>" such as "100M": at most that many requests per client
+ * IP and path in one second, minute, hour, day or week (S, M, H, D, W, case-insensitive; M is
+ * minute). Unlike a session duration, the unit is required: a bare "100" could be read as
+ * any window. Empty returns undefined (the default then applies). Invalid values are reported
+ * through invalidEnv() and also return undefined.
+ */
+export function parseRateLimit(
+	value: string | undefined,
+): { max: number; window: number } | undefined {
+	const trimmed = safeTrim(value);
+	if (!trimmed) return undefined;
+
+	const match = /^(\d+)\s*([smhdw])$/i.exec(trimmed);
+	const max = match ? Number(match[1]) : Number.NaN;
+	if (!match || !Number.isSafeInteger(max) || max < 1) {
+		invalidEnv(
+			`RATE_LIMIT="${trimmed}" is not a rate limit. Use a number of requests of 1 or more followed by S, M, H, D or W, such as 100M for 100 per minute.`,
+		);
+		return undefined;
+	}
+
+	const unit = match[2].toLowerCase() as keyof typeof DURATION_UNIT_SECONDS;
+	return { max, window: DURATION_UNIT_SECONDS[unit] };
+}
+
+/**
+ * The two vars RATE_LIMIT replaced. Still set, they stop the start: ignoring them could
+ * silently loosen a stricter limit an operator had configured.
+ */
+function reportReplacedRateLimitVars(): void {
+	const window = safeTrim(process.env.RATE_LIMIT_WINDOW);
+	const max = safeTrim(process.env.RATE_LIMIT_MAX);
+	const names = [...(window ? ["RATE_LIMIT_WINDOW"] : []), ...(max ? ["RATE_LIMIT_MAX"] : [])];
+	if (names.length === 0) return;
+
+	let suggestion = "";
+	if (!safeTrim(process.env.RATE_LIMIT)) {
+		const seconds = Number(window || "60");
+		const unit = Object.entries(DURATION_UNIT_SECONDS).find(([, s]) => s === seconds)?.[0];
+		suggestion = unit
+			? ` To keep the current limit, set RATE_LIMIT=${max || "100"}${unit.toUpperCase()}.`
+			: ` RATE_LIMIT_WINDOW=${window} has no exact RATE_LIMIT form: choose a limit per second, minute, hour, day or week.`;
+	}
+	invalidEnv(
+		`${names.join(" and ")} ${names.length === 1 ? "is" : "are"} replaced by RATE_LIMIT. Remove ${names.length === 1 ? "it" : "them"}.${suggestion}`,
+	);
+}
+
+reportReplacedRateLimitVars();
+const rateLimit = parseRateLimit(process.env.RATE_LIMIT);
+
+/** Rate limiting is on unless RATE_LIMIT_ENABLED is "false". */
+export const RATE_LIMIT_ENABLED =
+	safeTrim(process.env.RATE_LIMIT_ENABLED).toLowerCase() !== "false";
+/** Requests allowed per client IP and path in one window. Default: 100. */
+export const RATE_LIMIT_MAX = rateLimit?.max ?? 100;
+/** Rate limit window in seconds. Default: 60. */
+export const RATE_LIMIT_WINDOW = rateLimit?.window ?? 60;
+
 const SESSION_MIN_SECONDS = 60;
 const SESSION_MAX_SECONDS = 365 * 86400;
 
