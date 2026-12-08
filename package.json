@@ -1,6 +1,6 @@
 {
   "name": "hono-better-auth",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run dist/index.js",
