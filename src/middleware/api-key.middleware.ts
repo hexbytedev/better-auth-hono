@@ -2,7 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "hono";
 import { getConnInfo } from "hono/bun";
 import * as ipaddr from "ipaddr.js";
+import { BASIC_AUTH_COOLDOWN, BASIC_AUTH_MAX_FAILURES } from "../config/app.config";
 import { logServerWarning, reportServerError } from "../lib/error-reporting";
+import { BasicAuthLockout, lockoutKey } from "./basic-auth-lockout";
 
 // ── Environment Variables ──────────────────────────────────────────
 
@@ -31,6 +33,13 @@ export const isBasicAuthEnabled = !!(AUTH_USER && AUTH_PASS);
 
 // Check if IP whitelist is enabled (requires Basic Auth to be enabled)
 export const isIPWhitelistEnabled = isBasicAuthEnabled && ALLOWED_IPS.length > 0;
+
+// Lock out IPs after repeated wrong logins. Not needed with the whitelist: only
+// listed IPs reach the credential check at all.
+export const isLockoutEnabled = isBasicAuthEnabled && !isIPWhitelistEnabled;
+const lockout = isLockoutEnabled
+	? new BasicAuthLockout(BASIC_AUTH_MAX_FAILURES, BASIC_AUTH_COOLDOWN)
+	: null;
 
 // Internal header used to carry the server-resolved client IP into the
 // Better-Auth handler. The app sets it (overwriting any client-supplied value)
@@ -273,7 +282,25 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 		}
 	}
 
-	// 2. Extract Authorization Header
+	// 2. A locked-out client gets 429 without its credentials being checked, so it
+	//    cannot keep guessing during the cooldown.
+	const clientKey = lockout ? lockoutKey(getClientIP(c)) : "";
+	if (lockout) {
+		const retryAfter = lockout.retryAfterSeconds(clientKey, Date.now());
+		if (retryAfter > 0) {
+			c.header("Retry-After", String(retryAfter));
+			return c.json(
+				{
+					success: false,
+					error: "Too Many Requests",
+					message: "Too many failed login attempts. Try again later.",
+				},
+				429,
+			);
+		}
+	}
+
+	// 3. Extract Authorization Header
 	const authHeader = c.req.header("Authorization");
 
 	if (!authHeader) {
@@ -289,7 +316,7 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 		);
 	}
 
-	// 3. Decode Header (Format: "Basic <base64>")
+	// 4. Decode Header (Format: "Basic <base64>")
 	const [scheme, token] = authHeader.split(" ");
 
 	if (!scheme || !token || scheme.toLowerCase() !== "basic") {
@@ -304,7 +331,7 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 		);
 	}
 
-	// 4. Decode Base64 and Validate credentials
+	// 5. Decode Base64 and Validate credentials
 	try {
 		// Decode Base64 string "username:password"
 		const credentials = Buffer.from(token, "base64").toString("utf-8");
@@ -330,6 +357,17 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 		const passwordOk = safeCompare(password, AUTH_PASS!);
 		if (!(usernameOk && passwordOk)) {
 			logServerWarning(1503, undefined, { ip: getClientIP(c) });
+			if (lockout) {
+				const now = Date.now();
+				const cooldownSeconds = lockout.recordFailure(clientKey, now);
+				if (cooldownSeconds > 0) {
+					logServerWarning(1505, undefined, {
+						ip: clientKey,
+						cooldownSeconds,
+						lockedIps: lockout.lockedCount(now),
+					});
+				}
+			}
 
 			c.header("WWW-Authenticate", 'Basic realm="API Access"');
 			return c.json(
@@ -342,7 +380,8 @@ export const validateBasicAuth = async (c: Context, next: Next) => {
 			);
 		}
 
-		// 5. Success
+		// 6. Success
+		lockout?.recordSuccess(clientKey);
 		await next();
 	} catch (error) {
 		reportServerError(1504, error);

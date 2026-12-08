@@ -117,7 +117,7 @@ const jsonError = (description: string) => ({
 	content: { "application/json": { schema: ErrorResponse } },
 });
 
-// Error responses shared by both lookups. 401/403/400-from-auth are produced by
+// Error responses shared by both lookups. 401/403/429/400-from-auth are produced by
 // the validateBasicAuth middleware; 400-from-validation by the defaultHook below.
 const sharedErrorResponses = {
 	400: jsonError("Bad Request: invalid email/UUID or malformed request body."),
@@ -126,6 +126,14 @@ const sharedErrorResponses = {
 		"Forbidden: client IP is not in API_ALLOWED_IPS (only when the IP whitelist is enabled).",
 	),
 	404: jsonError("Not Found: no user matched the lookup."),
+	429: {
+		...jsonError(
+			"Too Many Requests: too many wrong logins from this IP; the Retry-After header gives the seconds to wait. Only when API_ALLOWED_IPS is not set.",
+		),
+		headers: z.object({
+			"Retry-After": z.string().openapi({ example: "900" }),
+		}),
+	},
 	500: jsonError("Internal Server Error: database or system failure."),
 };
 
@@ -285,6 +293,7 @@ const listUsersRoute = createRoute({
 		400: jsonError("Bad Request: invalid limit/offset or malformed Basic Auth token."),
 		401: sharedErrorResponses[401],
 		403: sharedErrorResponses[403],
+		429: sharedErrorResponses[429],
 		500: sharedErrorResponses[500],
 	},
 });

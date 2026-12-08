@@ -58,6 +58,10 @@ never leave the server.
 - `validateBasicAuth` compares credentials in constant time (`timingSafeEqual` through `safeCompare`).
 - `API_ALLOWED_IPS` (comma-separated, CIDR allowed) adds an IP whitelist on top of Basic Auth. It has no effect
   without Basic Auth.
+- Without `API_ALLOWED_IPS`, `BasicAuthLockout` (`basic-auth-lockout.ts`) locks an IP after
+  `BASIC_AUTH_MAX_FAILURES` wrong logins: HTTP 429 with `Retry-After` for `BASIC_AUTH_COOLDOWN`, doubling on each
+  repeat up to 7 days. It keys IPv6 by /64 network, keeps its state in process memory (at most 10,000 IPs) and
+  answers a locked IP before it checks the credentials. With the whitelist set it is off.
 - `getClientIP()` reads the TCP socket address. It trusts `X-Real-IP` or `X-Forwarded-For` only when the
   connection comes from a `TRUSTED_PROXIES` entry (exact IP or CIDR, IPv4 or IPv6, matched with `ipaddr.js`).
   The reverse proxy is the trust boundary. Behind Cloudflare, nginx restores the visitor IP and sends it as

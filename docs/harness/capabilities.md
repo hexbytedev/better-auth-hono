@@ -60,6 +60,9 @@ States: `passing` (a test proves it), `untested` (no test yet), `manual` (checke
 | `/api/users/*` returns 200, 404 and 500 with safe DTOs | `src/routes/users.route.ts` | none | untested |
 | Right credentials pass; wrong, partial or missing ones answer 401, fast and in constant time | `src/middleware/api-key.middleware.ts` `validateBasicAuth` | `api-key.middleware.test.ts`: "validateBasicAuth" | passing |
 | `API_ALLOWED_IPS` blocks other IPs (exact and CIDR) | `src/middleware/api-key.middleware.ts` | none | untested |
+| Wrong logins lock an IP (IPv6 by /64) with 429 and `Retry-After`; the cooldown doubles up to 7D; a right login or 7 quiet days reset it; memory is bounded | `src/middleware/basic-auth-lockout.ts` | `basic-auth-lockout.test.ts` | passing |
+| The lockout runs only without `API_ALLOWED_IPS`, answers before the credential check and logs `W1505` once per lockout | `src/middleware/api-key.middleware.ts` `validateBasicAuth` | `api-key.middleware.test.ts`: "Basic Auth lockout", "Basic Auth lockout with API_ALLOWED_IPS" | passing |
+| Invalid `BASIC_AUTH_MAX_FAILURES` / `BASIC_AUTH_COOLDOWN` stop the boot | `src/config/app.config.ts` | `app.config.test.ts`: "parseMaxFailures", "Basic Auth lockout settings at startup" | passing |
 | Proxy headers are trusted only from `TRUSTED_PROXIES` (IPv4 and IPv6, exact and CIDR) | `src/middleware/api-key.middleware.ts` `getClientIP` | `api-key.middleware.test.ts`: "getClientIP" | passing |
 | The client IP is canonical (IPv6 compressed, IPv4-mapped as IPv4, port dropped); a header that is not an IP counts as missing | `src/middleware/api-key.middleware.ts` `normalizeIP` | `api-key.middleware.test.ts`: "getClientIP" | passing |
 

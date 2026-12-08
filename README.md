@@ -229,6 +229,7 @@ To try a design locally, set `EMAIL_TEMPLATES_DIR=./my-templates`. Restart after
   | 503 | `FRAUD_CHECK_UNAVAILABLE` | The fraud API is unreachable or returned an error. |
 
 - Basic Auth protects the internal endpoints and compares credentials in constant time.
+- Without `API_ALLOWED_IPS`, an IP that sends 3 wrong logins (`BASIC_AUTH_MAX_FAILURES`) is locked out for 15 minutes (`BASIC_AUTH_COOLDOWN`) with HTTP 429. Each repeat doubles the cooldown, up to 7 days. The state is kept in memory. With `API_ALLOWED_IPS` set, there is no lockout.
 - `/api/users/*` is mounted only when both `API_AUTH_USER` and `API_AUTH_PASSWORD` are set. Its `/api/docs` entry is generated from the same Zod schemas that validate requests, so the docs always match the API.
 
 ### Running behind nginx / Cloudflare

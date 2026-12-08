@@ -167,6 +167,34 @@ function reportReplacedRateLimitVars(): void {
 	);
 }
 
+/**
+ * Wrong Basic Auth logins that lock a client IP: a whole number from 1 to 100.
+ * Empty returns the default of 3. An invalid value is reported through invalidEnv().
+ */
+export function parseMaxFailures(value: string | undefined): number {
+	const trimmed = safeTrim(value);
+	if (!trimmed) return 3;
+	const count = Number(trimmed);
+	if (!/^\d+$/.test(trimmed) || count < 1 || count > 100) {
+		invalidEnv(`BASIC_AUTH_MAX_FAILURES="${trimmed}" must be a whole number from 1 to 100.`);
+		return 3;
+	}
+	return count;
+}
+
+/** Wrong Basic Auth logins that lock a client IP. Default: 3. */
+export const BASIC_AUTH_MAX_FAILURES = parseMaxFailures(process.env.BASIC_AUTH_MAX_FAILURES);
+
+/** First Basic Auth lockout in seconds, 1M to 1D; repeats double it up to 7D. Default: 15M. */
+export const BASIC_AUTH_COOLDOWN =
+	parseDuration(process.env.BASIC_AUTH_COOLDOWN, {
+		min: 60,
+		max: 86400,
+		minLabel: "1M",
+		maxLabel: "1D",
+		name: "BASIC_AUTH_COOLDOWN",
+	}) ?? 900;
+
 reportReplacedRateLimitVars();
 const rateLimit = parseRateLimit(process.env.RATE_LIMIT);
 

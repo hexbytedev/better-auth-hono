@@ -36,7 +36,9 @@ export type ErrorIds = Partial<
 		| "limit"
 		| "offset"
 		| "method"
-		| "path",
+		| "path"
+		| "cooldownSeconds"
+		| "lockedIps",
 		string | number | boolean | null | undefined
 	>
 >;

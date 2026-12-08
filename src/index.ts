@@ -12,12 +12,19 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "./auth";
-import { getAllowedOrigins, getAppHost, getAppPort } from "./config/app.config";
+import {
+	BASIC_AUTH_COOLDOWN,
+	BASIC_AUTH_MAX_FAILURES,
+	getAllowedOrigins,
+	getAppHost,
+	getAppPort,
+} from "./config/app.config";
 import { checkEnv } from "./lib/env";
 import { reportServerError } from "./lib/error-reporting";
 import {
 	getClientIP,
 	isBasicAuthEnabled,
+	isLockoutEnabled,
 	VERIFIED_CLIENT_IP_HEADER,
 } from "./middleware/api-key.middleware";
 import usersRoute from "./routes/users.route";
@@ -35,6 +42,13 @@ console.log("App Host:", getAppHost() || "default");
 if (isBasicAuthEnabled) {
 	console.log("✅ Basic Authentication: ENABLED");
 	console.log("   Protected routes: /api/users/* are accessible with credentials");
+	if (isLockoutEnabled) {
+		console.log(
+			`   Lockout: ${BASIC_AUTH_MAX_FAILURES} wrong logins lock an IP for ${BASIC_AUTH_COOLDOWN}s, doubling on each repeat up to 7 days`,
+		);
+	} else {
+		console.log("   Lockout: off, API_ALLOWED_IPS admits only the listed IPs");
+	}
 } else {
 	console.log("⚠️  Basic Authentication: DISABLED");
 	console.log("   API_AUTH_USER or API_AUTH_PASSWORD not configured");

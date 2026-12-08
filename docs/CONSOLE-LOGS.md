@@ -21,6 +21,8 @@ Purpose:
 | 3 | `src/index.ts` | module scope | Server | `log` | `App Host: ...` | Shows the bind address | Startup info |
 | 4 | `src/index.ts` | module scope, `isBasicAuthEnabled` | Server | `log` | `Basic Authentication: ENABLED` | Shows that `/api/users/*` is mounted | Startup info |
 | 5 | `src/index.ts` | module scope, `isBasicAuthEnabled` | Server | `log` | `Protected routes: ... accessible with credentials` | Continuation of row 4 | Startup info |
+| 5a | `src/index.ts` | module scope, `isLockoutEnabled` | Server | `log` | `Lockout: 3 wrong logins lock an IP for 900s, doubling on each repeat up to 7 days` | Shows the Basic Auth lockout settings | Startup info |
+| 5b | `src/index.ts` | module scope, `isBasicAuthEnabled`, lockout off | Server | `log` | `Lockout: off, API_ALLOWED_IPS admits only the listed IPs` | Says why there is no lockout | Startup info |
 | 6 | `src/index.ts` | module scope, else branch | Server | `log` | `Basic Authentication: DISABLED` | Shows that `/api/users/*` answers 503 | Startup info |
 | 7 | `src/index.ts` | module scope, else branch | Server | `log` | `API_AUTH_USER or API_AUTH_PASSWORD not configured` | Says why it is disabled | Startup info |
 | 8 | `src/index.ts` | module scope, else branch | Server | `log` | `Protected routes: /api/users/* are NOT mounted` | Continuation of row 6 | Startup info |
@@ -80,6 +82,7 @@ appears at exactly one place in the code. See [ERROR-REPORTING.md](ERROR-REPORTI
 | W1502 | `src/middleware/api-key.middleware.ts` | `validateBasicAuth` | Server | `warn` | Client IP not in `API_ALLOWED_IPS` | Error catching (warning) | `console.warn` |
 | W1503 | `src/middleware/api-key.middleware.ts` | `validateBasicAuth` | Server | `warn` | Wrong Basic Auth credentials | Error catching (warning) | `console.warn` |
 | E1504 | `src/middleware/api-key.middleware.ts` | `validateBasicAuth` | Server | `error` + Sentry | Processing the Basic Auth header failed | Error catching | `console.error` only |
+| W1505 | `src/middleware/api-key.middleware.ts` | `validateBasicAuth` | Server | `warn` | An IP was locked out after too many wrong logins; once per lockout, with the masked IP, `cooldownSeconds` and `lockedIps` (IPs locked right now). Requests during the lockout log nothing | Error catching (warning) | New |
 
 `src/lib/email.ts` no longer reports a Resend failure itself: it throws an `EmailSendError`, and the 13xx caller
 reports it once. Before, one failed email produced two Sentry events (one from `email.ts`, one from the caller).

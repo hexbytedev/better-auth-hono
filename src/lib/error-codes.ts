@@ -48,6 +48,7 @@ export const ERROR_CODES = {
 	1502: "src/middleware/api-key.middleware.ts validateBasicAuth: client IP not in API_ALLOWED_IPS",
 	1503: "src/middleware/api-key.middleware.ts validateBasicAuth: wrong Basic Auth credentials",
 	1504: "src/middleware/api-key.middleware.ts validateBasicAuth: processing the Basic Auth header failed",
+	1505: "src/middleware/api-key.middleware.ts validateBasicAuth: too many wrong Basic Auth logins, client IP locked out",
 } as const satisfies Record<number, string>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

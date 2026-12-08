@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { invalidEnvMessages } from "../lib/env";
-import { parseDuration, parseNumber, parseRateLimit } from "./app.config";
+import { parseDuration, parseMaxFailures, parseNumber, parseRateLimit } from "./app.config";
 
 const options = {
 	min: 60,
@@ -206,6 +206,88 @@ describe("rate limit settings at startup", () => {
 		const result = await startWith({ RATE_LIMIT: "10M", RATE_LIMIT_MAX: "10" });
 		expect(result.ok).toBe(false);
 		expect(result.output).toContain("RATE_LIMIT_MAX is replaced by RATE_LIMIT. Remove it.\n");
+	});
+});
+
+describe("parseMaxFailures", () => {
+	test("returns 3 when empty, or the whole number given", () => {
+		expect(parseMaxFailures(undefined)).toBe(3);
+		expect(parseMaxFailures("  ")).toBe(3);
+		expect(parseMaxFailures(" 5 ")).toBe(5);
+		expect(parseMaxFailures("1")).toBe(1);
+		expect(parseMaxFailures("100")).toBe(100);
+	});
+
+	test("reports values that are not a whole number from 1 to 100", () => {
+		const before = invalidEnvMessages().length;
+		const values = ["0", "101", "-1", "1.5", "3x", "abc", "1e2"];
+		for (const value of values) parseMaxFailures(value);
+		const added = invalidEnvMessages().slice(before);
+		expect(added).toHaveLength(values.length);
+		expect(added[0]).toBe('BASIC_AUTH_MAX_FAILURES="0" must be a whole number from 1 to 100.');
+	});
+});
+
+describe("Basic Auth lockout settings at startup", () => {
+	// Runs the real config and the real checkEnv() in a fresh process.
+	async function startWith(env: Record<string, string>) {
+		const proc = Bun.spawn(
+			[
+				"bun",
+				"--no-env-file",
+				"-e",
+				`const c = await import("./src/config/app.config.ts");
+				 const { checkEnv } = await import("./src/lib/env.ts");
+				 checkEnv();
+				 console.log(JSON.stringify({ failures: c.BASIC_AUTH_MAX_FAILURES, cooldown: c.BASIC_AUTH_COOLDOWN }));`,
+			],
+			{
+				cwd: `${import.meta.dir}/../..`,
+				env: {
+					PATH: process.env.PATH ?? "",
+					HOME: process.env.HOME ?? "",
+					ALLOWED_ORIGINS: "http://localhost:3000",
+					...env,
+				},
+				stdout: "pipe",
+				stderr: "pipe",
+			},
+		);
+		const [stdout, stderr, code] = await Promise.all([
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+			proc.exited,
+		]);
+		return { ok: code === 0, output: stdout + stderr };
+	}
+
+	test("unset: 3 wrong logins and a 15 minute cooldown", async () => {
+		const result = await startWith({});
+		expect(result.ok).toBe(true);
+		expect(result.output).toContain('{"failures":3,"cooldown":900}');
+	});
+
+	test("set values are used; the cooldown takes the session duration format", async () => {
+		const result = await startWith({ BASIC_AUTH_MAX_FAILURES: "5", BASIC_AUTH_COOLDOWN: "1h" });
+		expect(result.ok).toBe(true);
+		expect(result.output).toContain('{"failures":5,"cooldown":3600}');
+	});
+
+	test("an invalid failure count stops the start", async () => {
+		const result = await startWith({ BASIC_AUTH_MAX_FAILURES: "0" });
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain('BASIC_AUTH_MAX_FAILURES="0" must be a whole number');
+	});
+
+	test("an invalid or out-of-range cooldown stops the start", async () => {
+		const bad = await startWith({ BASIC_AUTH_COOLDOWN: "15X" });
+		expect(bad.ok).toBe(false);
+		expect(bad.output).toContain('BASIC_AUTH_COOLDOWN="15X" is not a duration');
+		const long = await startWith({ BASIC_AUTH_COOLDOWN: "2D" });
+		expect(long.ok).toBe(false);
+		expect(long.output).toContain("outside the allowed range of 1M to 1D");
+		const short = await startWith({ BASIC_AUTH_COOLDOWN: "30" });
+		expect(short.ok).toBe(false);
 	});
 });
 

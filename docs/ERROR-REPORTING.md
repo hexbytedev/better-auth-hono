@@ -38,7 +38,7 @@ Codes come in blocks of 100 per area (`error-codes.ts` lists them):
   - for anything else: the error type, its code (`ECONNREFUSED`) and a scrubbed message. Sentry also gets the stack
     frames.
 - The values the call site passes: user ID, masked email (`ja***@example.com`), masked IP (`203.0.x.x`), HTTP status,
-  email type, paging values. Any other value must look like an ID or it shows as `[redacted]`.
+  email type, paging values, a lockout's `cooldownSeconds` and `lockedIps`. Any other value must look like an ID or it shows as `[redacted]`.
 
 ## What it never contains
 

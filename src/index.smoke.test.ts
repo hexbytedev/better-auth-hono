@@ -43,6 +43,8 @@ const clearedEnvKeys = [
 	"RATE_LIMIT",
 	"RATE_LIMIT_WINDOW",
 	"RATE_LIMIT_MAX",
+	"BASIC_AUTH_MAX_FAILURES",
+	"BASIC_AUTH_COOLDOWN",
 ] as const;
 
 type AppModule = {
