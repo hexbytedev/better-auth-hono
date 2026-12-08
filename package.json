@@ -20,7 +20,7 @@
     "@better-auth/drizzle-adapter": "^1.7.29",
     "@better-auth/expo": "^1.7.29",
     "@better-auth/passkey": "^1.7.29",
-    "@hono/zod-openapi": "^1.6.3",
+    "@hono/zod-openapi": "^1.6.4",
     "@scalar/hono-api-reference": "^0.12.29",
     "@sentry/bun": "^11.23.0",
     "better-auth": "^1.7.29",
