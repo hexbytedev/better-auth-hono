@@ -23,7 +23,7 @@
     "@hono/zod-openapi": "^1.6.4",
     "@scalar/hono-api-reference": "^0.12.30",
     "@sentry/bun": "^11.23.0",
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "handlebars": "^4.7.10",
