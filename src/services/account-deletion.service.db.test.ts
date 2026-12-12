@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-// Needs a real Postgres with the schema pushed, so it skips in CI. To run it: start
-// docker-compose.dev.yml, run `bun run push` against it and set TEST_DATABASE_URL.
+// Needs a real Postgres with the schema pushed, so it skips in CI. To run it: start a local
+// Postgres, run `bun run push` against it and set TEST_DATABASE_URL.
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
 const run = crypto.randomUUID().slice(0, 8);

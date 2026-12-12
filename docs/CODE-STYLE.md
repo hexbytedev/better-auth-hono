@@ -63,7 +63,7 @@ Constraint 16 in `AGENTS.md`. Prefer clear names over a comment.
 - Bun's test runner: `bun test`, `bun test path/to/file.test.ts`, `bun test -t "name"`.
 - The fast suite must stay hermetic: no network, no database, no real secrets.
 - A test that needs Postgres is named `*.db.test.ts` and skips unless `TEST_DATABASE_URL` is set, so it skips in CI.
-  To run it: start `docker-compose.dev.yml`, run `bun run push` against it, then run `bun run test` with
+  To run it: start a local Postgres, run `bun run push` against it, then run `bun run test` with
   `TEST_DATABASE_URL` pointing at it.
 
 ## Markdown
