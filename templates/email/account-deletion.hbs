@@ -1,0 +1,17 @@
+{{#> layout}}
+	{{#*inline "body"}}
+		<p>{{#if name}}Hello {{name}},{{else}}Hello,{{/if}}</p>
+		<p>We received a request to delete your account. Deleting it permanently removes your account and the data stored for it. This cannot be undone.</p>
+		<table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 10px; margin-bottom: 10px;">
+			<tr>
+				<td align="left">
+					<a href="{{url}}" style="background-color: #8b1e1e; color: #ffffff; padding: 16px 32px; font-size: 16px; font-weight: 600; display: inline-block; border: 1px solid #8b1e1e;">Delete my account</a>
+				</td>
+			</tr>
+		</table>
+		<p style="font-size: 14px; color: #71717a;">This link will expire in{{#if expiresIn.hours}} {{expiresIn.hours}} {{#if (eq expiresIn.hours 1)}}hour{{else}}hours{{/if}}{{/if}}{{#if expiresIn.minutes}} {{expiresIn.minutes}} {{#if (eq expiresIn.minutes 1)}}minute{{else}}minutes{{/if}}{{/if}}{{#if expiresIn.seconds}} {{expiresIn.seconds}} {{#if (eq expiresIn.seconds 1)}}second{{else}}seconds{{/if}}{{/if}}.</p>
+	{{/inline}}
+	{{#*inline "footer"}}
+		If you didn't request this, ignore this email. Your account will not be deleted unless you click the button above.
+	{{/inline}}
+{{/layout}}

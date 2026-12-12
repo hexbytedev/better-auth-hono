@@ -75,6 +75,9 @@ appears at exactly one place in the code. See [ERROR-REPORTING.md](ERROR-REPORTI
 | E1304 | `src/auth.ts` | `sendVerificationEmail` (link) | Server | `error` + Sentry | Sign-up verification link failed | Error catching | Sentry only |
 | E1305 | `src/auth.ts` | `emailOTP.sendVerificationOTP` | Server | `error` + Sentry | OTP email failed | Error catching | Sentry only |
 | E1306 | `src/auth.ts` | `sendChangeEmailConfirmation` | Server | `error` + Sentry | Change-email confirmation failed | Error catching | `console.error` + Sentry |
+| E1307 | `src/auth.ts` | `sendDeleteAccountVerification` | Server | `error` + Sentry | Account deletion email failed | Error catching | `console.error` + Sentry |
+| E1601 | `src/auth.ts` | `deleteUser.beforeDelete` | Server | `error` + Sentry | Removing the user's verification rows failed, deletion aborted | Error catching | `console.error` + Sentry |
+| E1602 | `src/auth.ts` | `deleteUser.afterDelete` | Server | `error` + Sentry | Removing verification rows failed after the account was deleted | Error catching | `console.error` + Sentry |
 | E1401 | `src/routes/users.route.ts` | `POST /api/users/email` | Server | `error` + Sentry | Lookup by email failed | Error catching | `console.error` + Sentry, twice (route and service) |
 | E1402 | `src/routes/users.route.ts` | `GET /api/users/id/:id` | Server | `error` + Sentry | Lookup by ID failed | Error catching | `console.error` + Sentry, twice (route and service) |
 | E1403 | `src/routes/users.route.ts` | `GET /api/users` | Server | `error` + Sentry | Listing users failed | Error catching | `console.error` + Sentry, twice (route and service) |

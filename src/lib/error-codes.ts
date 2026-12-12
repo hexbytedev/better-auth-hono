@@ -37,6 +37,11 @@ export const ERROR_CODES = {
 	1304: "src/auth.ts emailVerification.sendVerificationEmail: sending the sign-up verification link failed",
 	1305: "src/auth.ts emailOTP.sendVerificationOTP: sending the OTP email failed",
 	1306: "src/auth.ts user.changeEmail.sendChangeEmailConfirmation: sending the change-email confirmation failed",
+	1307: "src/auth.ts user.deleteUser.sendDeleteAccountVerification: sending the account deletion email failed",
+
+	// 1600 account deletion, auth.ts user.deleteUser
+	1601: "src/auth.ts user.deleteUser.beforeDelete: removing the user's verification rows failed, deletion aborted",
+	1602: "src/auth.ts user.deleteUser.afterDelete: removing the user's verification rows failed after the account was deleted",
 
 	// 1400 internal user API, routes/users.route.ts
 	1401: "POST /api/users/email: looking up the user by email failed",

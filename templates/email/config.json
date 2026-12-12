@@ -8,6 +8,7 @@
 		"otp-forget-password": "Reset your password",
 		"otp-change-email": "Confirm your new email",
 		"change-email-verification": "Confirm your new email address",
-		"change-email-confirmation": "Approve email change"
+		"change-email-confirmation": "Approve email change",
+		"account-deletion": "Confirm account deletion"
 	}
 }

@@ -24,7 +24,7 @@ function basic(user: string, pass: string): Record<string, string> {
 	return { Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}` };
 }
 
-// getConnInfo from hono/bun reads the TCP address from env.requestIP, which
+// getConnInfo from @hono/bun reads the TCP address from env.requestIP, which
 // Bun.serve passes in production. Null stands for no socket information.
 function fromSocket(address: string | null) {
 	return {

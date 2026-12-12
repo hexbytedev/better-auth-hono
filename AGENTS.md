@@ -71,7 +71,8 @@ Database (each reads `DATABASE_URL` from `.env.local`, so ask the user before ru
 - `bun run studio`: open Drizzle Studio.
 
 CI (`.github/workflows/ci.yml`) runs `bun run check`, `bun run build` and `bun audit --audit-level=high` on every
-push and pull request. There is no pre-commit hook: run `bun run lint` before you commit, or CI fails.
+push and pull request. CI has no database, so the `*.db.test.ts` tests skip there; run them locally before you
+change the code they cover (see `docs/CODE-STYLE.md`). There is no pre-commit hook: run `bun run lint` before you commit, or CI fails.
 
 ## Definition of done
 
