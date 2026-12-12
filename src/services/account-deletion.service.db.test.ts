@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-// Needs a real Postgres with the schema pushed. CI provides one; locally, start
+// Needs a real Postgres with the schema pushed, so it skips in CI. To run it: start
 // docker-compose.dev.yml, run `bun run push` against it and set TEST_DATABASE_URL.
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -29,6 +29,10 @@ const rowsOfOthers = [
 	[`sign-in-otp-${emailB}`, "hashed:0"],
 	[`sign-in-otp-${emailA}.evil.test`, "hashed:0"],
 	[`unrelated-${run}`, emailA],
+	// The type part must not swallow "x-otp-": this is the row of x-otp-ada@..., not of A.
+	[`sign-in-otp-x-otp-${emailA}`, "hashed:0"],
+	// Another person's address may contain A's ID; identifiers are not searched for it.
+	[`sign-in-otp-${userA}-${run}@example.com`, "hashed:0"],
 ];
 
 // Runs in a child process: other test files import src/db with a fake DATABASE_URL first, and
@@ -48,6 +52,8 @@ const script = `
 		await db.insert(schema.userEmails).values([
 			{ userId: c.userA, email: c.emailA, primary: true, verified: true },
 			{ userId: c.userA, email: c.emailAWork, verified: true },
+			// A's GitHub lists B's primary address: B's OTPs for it must survive A's deletion.
+			{ userId: c.userA, email: c.emailB, verified: true },
 			{ userId: c.userB, email: c.emailB, primary: true, verified: true },
 		]);
 		const expiresAt = new Date(Date.now() + 3600000);

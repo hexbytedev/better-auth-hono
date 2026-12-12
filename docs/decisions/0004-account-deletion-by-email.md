@@ -12,13 +12,18 @@ after `TOKEN_EXPIRATION_SECONDS`. The flag is off by default, and with it off th
 Deletion is permanent and hard. Before the user row is removed, `beforeDelete` deletes the user's verification rows
 (`src/services/account-deletion.service.ts`):
 
-- rows that carry the user ID in the identifier or value (reset links, delete links, 2FA and passkey challenges);
+- rows that carry the user ID in the value (reset links, delete links, 2FA and passkey challenges);
 - the attempt counter of each such 2FA challenge, which holds neither the ID nor an address;
-- email OTP rows named exactly `<type>-otp-<address>`, for the primary address and every row in `user_emails`, read
-  before the cascade removes them.
+- email OTP rows named exactly `<type>-otp-<address>`, where `<type>` is one of `OTP_TYPES`
+  (`src/lib/email-templates.ts`), for the primary address and every row in `user_emails`, read before the cascade
+  removes them. A `user_emails` address that is another user's primary email is skipped: OTPs for it sign into that
+  user, so they are theirs.
 
-The address match is exact on purpose: a looser "contains the address" match also deleted the rows of other people
-whose address ends with this one, such as `x-ada@example.com` for `ada@example.com`.
+Every match is exact on purpose, so another person's rows survive:
+
+- "contains the address" also deleted the rows of addresses that end with this one (`x-ada@example.com`);
+- an open-ended type let `sign-in-otp-x-otp-ada@example.com`, the row of `x-otp-ada@example.com`, match;
+- searching identifiers for the user ID matched another person's address that contains the ID.
 
 Requests for the email are limited to 3 per 10 minutes per IP (`rateLimit.customRules`), because each request sends an
 email and a stolen session could otherwise flood the inbox under the general limit. If that cleanup fails, the account is not

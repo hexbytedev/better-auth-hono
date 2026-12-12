@@ -22,6 +22,11 @@ describe("otpIdentifierPattern", () => {
 		expect(matches("ada@example.com", "sign-in-otp-bada@example.com")).toBe(false);
 	});
 
+	test("does not let the type swallow part of another address", () => {
+		expect(matches("ada@example.com", "sign-in-otp-x-otp-ada@example.com")).toBe(false);
+		expect(matches("ada@example.com", "unknown-otp-ada@example.com")).toBe(false);
+	});
+
 	test("does not match a longer domain", () => {
 		expect(matches("ada@example.com", "sign-in-otp-ada@example.com.evil.test")).toBe(false);
 	});
