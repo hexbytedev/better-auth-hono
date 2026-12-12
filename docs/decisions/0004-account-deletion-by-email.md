@@ -30,7 +30,8 @@ deleted. The rest is removed by the database cascade: sessions, accounts, passke
   control of the inbox and the signed-in session, and it is one click.
 - The same path works for OAuth-only accounts, which have no password, and the user does not need a fresh session.
   Without the callback, Better Auth would fall back to a password check or a fresh-session check, and OAuth-only users
-  with an old session would be locked out.
+  with an old session would be locked out. So `SESSION_FRESH_AGE` never gates deletion: a session three days old,
+  past the default one-day window, still deleted the account through the link.
 - Verification rows have no foreign key to users, so the cascade does not reach them. Password reset links, delete
   links and OTP codes carry the user's ID or address in their identifier or value. Leaving them would keep personal data
   after the account is gone.
