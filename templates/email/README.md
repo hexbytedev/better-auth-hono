@@ -43,9 +43,10 @@ The file names are fixed.
 | `otp.hbs` | One-time code, for all four OTP types | `sendOtpEmail` |
 | `change-email-confirmation.hbs` | Approval link sent to the **current** address | `sendChangeEmailConfirmationEmail` |
 | `change-email-verification.hbs` | Confirmation link sent to the **new** address | `sendChangeEmailVerificationEmail` |
+| `account-deletion.hbs` | Link that confirms an account deletion (deletes the account when clicked) | `sendAccountDeletionEmail` |
 | `config.json` | Sender name and one subject per email | all of the above |
 
-**Don't rename these files or add new ones.** The server reads only these names.
+**Don't rename these files.** The server reads only these names. A new email needs a code change in `src/lib/email-templates.ts` as well as a file here.
 
 ## Variables
 
@@ -54,8 +55,8 @@ Always use double braces, e.g. `{{name}}`. Every value is HTML-escaped.
 | Variable | Value | Available in |
 | :--- | :--- | :--- |
 | `{{subject}}` | The rendered subject line | every email (use it in `layout.hbs`) |
-| `{{name}}` | The user's name, or empty. Greet with `{{#if name}}Hello {{name}},{{else}}Hello,{{/if}}` | verification, password-reset, both change-email |
-| `{{url}}` | The action link (verify, reset, approve, confirm) | verification, password-reset, both change-email |
+| `{{name}}` | The user's name, or empty. Greet with `{{#if name}}Hello {{name}},{{else}}Hello,{{/if}}` | verification, password-reset, both change-email, account-deletion |
+| `{{url}}` | The action link (verify, reset, approve, confirm, delete) | verification, password-reset, both change-email, account-deletion |
 | `{{expiresIn.hours}}` `{{expiresIn.minutes}}` `{{expiresIn.seconds}}` | How long the link or code is valid, as three numbers. You write the units: see "Writing the expiry time" | every email |
 | `{{email}}` | The **new** address being confirmed | change-email-verification |
 | `{{newEmail}}` | The address the user wants to switch to | change-email-confirmation |
@@ -120,6 +121,7 @@ Checked at startup, unless marked "not checked".
 | `password-reset.hbs` | `href="{{url}}"`, the expiry | `{{name}}` |
 | `change-email-verification.hbs` | `href="{{url}}"`, `{{email}}`, the expiry | `{{name}}` |
 | `change-email-confirmation.hbs` | `href="{{url}}"`, `{{newEmail}}`, the expiry | `{{name}}` |
+| `account-deletion.hbs` | `href="{{url}}"`, the expiry | `{{name}}` |
 | `otp.hbs` | `{{otp}}`, the expiry | all four `{{otpType}}` branches (keep them, not checked) |
 
 **"The expiry"** means at least one of `{{expiresIn.hours}}`, `{{expiresIn.minutes}}` or `{{expiresIn.seconds}}`. The check can't tell whether you kept all three, so use the full pattern from "Writing the expiry time".
@@ -167,7 +169,7 @@ The only non-HTML file. It holds the sender name and the subjects:
 ```
 
 - **`fromName`**: the name shown next to the sender address, as in `Acme <no-reply@acme.com>`. Use `""` to show only the address. Not allowed: `< > " , ;` and line breaks. A `Name <address>` value in `EMAIL_FROM` wins over it.
-- **`subjects`**: one subject per email. The keys are fixed: `verification`, `password-reset`, `change-email-verification`, `change-email-confirmation`, `otp-sign-in`, `otp-email-verification`, `otp-forget-password`, `otp-change-email`. Subjects are plain text (never HTML-escaped) and can use the variables above.
+- **`subjects`**: one subject per email. The keys are fixed: `verification`, `password-reset`, `change-email-verification`, `change-email-confirmation`, `account-deletion`, `otp-sign-in`, `otp-email-verification`, `otp-forget-password`, `otp-change-email`. Subjects are plain text (never HTML-escaped) and can use the variables above.
 - In a custom folder, anything you leave out keeps its default. Omit `fromName` to keep the default name. Omit a subject key to keep that default subject.
 
 ## Structure of an email file

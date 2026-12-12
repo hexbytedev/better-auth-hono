@@ -22,6 +22,7 @@ export const EMAIL_KINDS = [
 	"password-reset",
 	"change-email-verification",
 	"change-email-confirmation",
+	"account-deletion",
 	...OTP_TYPES.map((type) => `otp-${type}` as const),
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
@@ -74,6 +75,7 @@ const REQUIRED_VARIABLES: Record<string, (keyof EmailTemplateData)[]> = {
 	"password-reset": ["url", "expiresIn"],
 	"change-email-verification": ["email", "url", "expiresIn"],
 	"change-email-confirmation": ["newEmail", "url", "expiresIn"],
+	"account-deletion": ["url", "expiresIn"],
 	otp: ["otp", "expiresIn"],
 };
 

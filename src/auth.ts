@@ -21,6 +21,7 @@ import {
 import { db } from "./db";
 import * as schema from "./db/schema";
 import {
+	sendAccountDeletionEmail,
 	sendChangeEmailConfirmationEmail,
 	sendChangeEmailVerificationEmail,
 	sendOtpEmail,
@@ -33,6 +34,10 @@ import { logServerWarning, reportServerError } from "./lib/error-reporting";
 import { UpstreamHttpError } from "./lib/errors";
 import { maskEmail, maskIpAddress } from "./lib/redaction";
 import { VERIFIED_CLIENT_IP_HEADER } from "./middleware/api-key.middleware";
+import {
+	deleteUserVerifications,
+	listUserEmailAddresses,
+} from "./services/account-deletion.service";
 
 const OUTBOUND_REQUEST_TIMEOUT_MS = 5000;
 
@@ -117,6 +122,10 @@ const EMAIL_PASSWORD_ENABLED = process.env.EMAIL_PASSWORD_ENABLED?.trim().toLowe
 // verify their email with a code instead of a link (see emailVerification.sendVerificationEmail).
 const EMAIL_OTP_ENABLED = process.env.EMAIL_OTP_ENABLED?.trim().toLowerCase() === "true";
 
+// Account deletion feature flag (Defaults to false unless explicitly "true").
+const ACCOUNT_DELETION_ENABLED =
+	process.env.ENABLE_ACCOUNT_DELETION?.trim().toLowerCase() === "true";
+
 export const auth = betterAuth({
 	baseURL: SERVER_URL,
 	trustedOrigins: [
@@ -136,6 +145,11 @@ export const auth = betterAuth({
 		window: RATE_LIMIT_WINDOW,
 		max: RATE_LIMIT_MAX,
 		storage: "database",
+		// Each request sends an email, so a stolen session could flood the inbox and burn the
+		// Resend quota under the general limit. Also caps password guesses through this route.
+		customRules: {
+			"/delete-user": { window: 600, max: 3 },
+		},
 	},
 
 	// Conditionally add Social Providers
@@ -635,6 +649,42 @@ export const auth = betterAuth({
 				},
 			},
 		}),
+		// Off unless ENABLE_ACCOUNT_DELETION=true. Every deletion waits for the user to click a
+		// link in an email, so OAuth-only accounts can delete too and no fresh session is needed.
+		// beforeDelete clears the verification rows that have no foreign key to users.
+		...(ACCOUNT_DELETION_ENABLED && {
+			deleteUser: {
+				enabled: true,
+				deleteTokenExpiresIn: TOKEN_EXPIRATION_SECONDS,
+				async sendDeleteAccountVerification({ user, url }) {
+					try {
+						await sendAccountDeletionEmail(user, url);
+					} catch (error) {
+						reportServerError(1307, error, { userId: user.id });
+						throw error;
+					}
+				},
+				async beforeDelete(user) {
+					try {
+						const emails = await listUserEmailAddresses(user.id, user.email);
+						await deleteUserVerifications(user.id, emails);
+					} catch (error) {
+						reportServerError(1601, error, { userId: user.id });
+						throw error; // Re-throw so the account is not deleted half-way
+					}
+				},
+				// Runs again once the user row is gone: rows written while the delete was in progress are
+				// caught here. The deletion has already happened, so a failure is reported, not thrown.
+				// user_emails is gone by now, so only the primary address and the user ID are matched.
+				async afterDelete(user) {
+					try {
+						await deleteUserVerifications(user.id, [user.email]);
+					} catch (error) {
+						reportServerError(1602, error, { userId: user.id });
+					}
+				},
+			},
+		}),
 	},
 
 	session: {
@@ -652,6 +702,9 @@ export const auth = betterAuth({
 	verification: {
 		modelName: "verifications",
 	},
+
+	// With the flag off, the delete routes do not exist at all (not even a 401 to anonymous callers).
+	disabledPaths: ACCOUNT_DELETION_ENABLED ? [] : ["/delete-user", "/delete-user/callback"],
 
 	database: drizzleAdapter(db, {
 		provider: "pg",

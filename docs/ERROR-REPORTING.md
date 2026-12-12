@@ -27,6 +27,7 @@ Codes come in blocks of 100 per area (`error-codes.ts` lists them):
 | 1300 | Transactional email (Resend) |
 | 1400 | Internal user API (`/api/users/*`) |
 | 1500 | Basic Auth and client IP |
+| 1600 | Account deletion (`user.deleteUser` in `src/auth.ts`) |
 
 ## What a report contains
 

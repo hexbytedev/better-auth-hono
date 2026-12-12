@@ -152,3 +152,17 @@ export async function sendChangeEmailConfirmationEmail(
 		expiresInSeconds: TOKEN_EXPIRATION_SECONDS,
 	});
 }
+
+/**
+ * Sends the link that confirms an account deletion. Clicking it deletes the account and its data.
+ * @param user - User object containing the account's email and optional name
+ * @param confirmationUrl - The one-time link that completes the deletion
+ * @returns Promise with the email service response
+ */
+export async function sendAccountDeletionEmail(user: User, confirmationUrl: string) {
+	return sendTemplatedEmail("account-deletion", user.email, {
+		name: greetingName(user),
+		url: confirmationUrl,
+		expiresInSeconds: TOKEN_EXPIRATION_SECONDS,
+	});
+}
