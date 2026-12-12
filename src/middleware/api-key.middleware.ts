@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
+import { getConnInfo } from "@hono/bun";
 import type { Context, Next } from "hono";
-import { getConnInfo } from "hono/bun";
 import * as ipaddr from "ipaddr.js";
 import { BASIC_AUTH_COOLDOWN, BASIC_AUTH_MAX_FAILURES } from "../config/app.config";
 import { logServerWarning, reportServerError } from "../lib/error-reporting";
