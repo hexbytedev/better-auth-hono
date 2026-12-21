@@ -9,7 +9,7 @@
         "@better-auth/expo": "^1.7.29",
         "@better-auth/passkey": "^1.7.29",
         "@hono/zod-openapi": "^1.6.4",
-        "@scalar/hono-api-reference": "^0.12.30",
+        "@scalar/hono-api-reference": "^0.12.33",
         "@sentry/bun": "^11.23.0",
         "better-auth": "^1.7.29",
         "dotenv": "^18.0.10",
@@ -224,17 +224,17 @@
 
     "@peculiar/x509": ["@peculiar/x509@1.14.3", "", { "dependencies": { "@peculiar/asn1-cms": "^2.6.0", "@peculiar/asn1-csr": "^2.6.0", "@peculiar/asn1-ecc": "^2.6.0", "@peculiar/asn1-pkcs9": "^2.6.0", "@peculiar/asn1-rsa": "^2.6.0", "@peculiar/asn1-schema": "^2.6.0", "@peculiar/asn1-x509": "^2.6.0", "pvtsutils": "^1.3.6", "reflect-metadata": "^0.2.2", "tslib": "^2.8.1", "tsyringe": "^4.10.0" } }, "sha512-C2Xj8FZ0uHWeCXXqX5B4/gVFQmtSkiuOolzAgutjTfseNOHT3pUjljDZsTSxXFGgio54bCzVFqmEOUrIVk8RDA=="],
 
-    "@scalar/client-side-rendering": ["@scalar/client-side-rendering@0.4.29", "", { "dependencies": { "@scalar/helpers": "0.21.2", "@scalar/schemas": "0.23.0", "@scalar/types": "0.35.0", "@scalar/validation": "0.6.9" } }, "sha512-qAwGjjYXdUrZ+pxI+7evZoW43T+ZhtC5+7kz9dzVOTqstXvLNTWGWbW9q+9AvF3OSrEBboPdrPkW/d4I21M+DQ=="],
+    "@scalar/client-side-rendering": ["@scalar/client-side-rendering@0.4.32", "", { "dependencies": { "@scalar/helpers": "0.21.4", "@scalar/schemas": "0.24.2", "@scalar/types": "0.36.2", "@scalar/validation": "0.6.11" } }, "sha512-V8M2bwDcVJzPdaXpa0r6u7xVaUT9oULpy+aQTf0A97fyNC+zC/WI1E+MwF/arUkGPtNILTk/u5emctxC+/5SDQ=="],
 
-    "@scalar/helpers": ["@scalar/helpers@0.21.2", "", {}, "sha512-chB1k4RMUNfZZozfn8tQpgX//s1yKd5rTqBAwdeiAvbqU71mhf6mAGG4o7EFMdy/Fs1/X2yoNF/7Zbc2014UHw=="],
+    "@scalar/helpers": ["@scalar/helpers@0.21.4", "", {}, "sha512-8i9inYjLemrAVxjCbYDP1Uqpa7/f37suFChUV8fM6nMlNj/5E81u+loKXUj+sAsFMxqiFh+Vg4WFA8r1zPiN+g=="],
 
-    "@scalar/hono-api-reference": ["@scalar/hono-api-reference@0.12.30", "", { "dependencies": { "@scalar/client-side-rendering": "0.4.29" }, "peerDependencies": { "hono": "^4.12.5" } }, "sha512-QqpDamAmDkbg3WFo8vqqdubOlVupXNPzlA7Jer3wjuRHw16gkt85dEY6hs7HDtZgO9+XZVCE7pdbSC8PWFbQMw=="],
+    "@scalar/hono-api-reference": ["@scalar/hono-api-reference@0.12.33", "", { "dependencies": { "@scalar/client-side-rendering": "0.4.32" }, "peerDependencies": { "hono": "^4.12.5 || ^5.0.0" } }, "sha512-W+BwdP5keovT8NRKhfDch5oWedtcMQU2zxn9ugYQuiLFXddawjOOlmtPDHBhBleuc4EjyQ3OxPq/Qt3dIWuySg=="],
 
-    "@scalar/schemas": ["@scalar/schemas@0.23.0", "", { "dependencies": { "@scalar/helpers": "0.21.2", "@scalar/types": "0.35.0", "@scalar/validation": "0.6.9" } }, "sha512-sFu77YCAi7CcRcQWix2q1V2xDWfR8GWBi/Rgxbstru3Gm3niw7u6g4g06lpGtZqN3GEn40exBht0iAbFBAVdBQ=="],
+    "@scalar/schemas": ["@scalar/schemas@0.24.2", "", { "dependencies": { "@scalar/helpers": "0.21.4", "@scalar/types": "0.36.2", "@scalar/validation": "0.6.11" } }, "sha512-oiW7qC1bGV16IBKaPjZaI4976GctcJEwQAmplajbJgBJo8N1d7OGC4c5Tk0PhXsfp8kmpRaUhxOA5a6j933pdg=="],
 
-    "@scalar/types": ["@scalar/types@0.35.0", "", { "dependencies": { "@scalar/helpers": "0.21.2", "nanoid": "^6.0.2", "type-fest": "^5.10.0", "zod": "^4.6.7" } }, "sha512-1GM06JR70vA+31veU5bClLE4zZJt5/amHg8WG4wsBWRN+rL6M4UKT+2ERlRGvglNBjUUIe6gojGsHhENq5xBDQ=="],
+    "@scalar/types": ["@scalar/types@0.36.2", "", { "dependencies": { "@scalar/helpers": "0.21.4", "nanoid": "^6.0.2", "type-fest": "^5.10.0", "zod": "^4.6.7" } }, "sha512-ldBz2a7iBS5P6T8CbSxllBh+X17/cxrEL6h7/4RSqDMPUv4qBpp//Fd4vO6crckVBewSTKKBwT0GjxB127PMRw=="],
 
-    "@scalar/validation": ["@scalar/validation@0.6.9", "", {}, "sha512-ep4aZE96geACbUjIyx+jr7QCouCs4FUZjVnHrDPYqGQX93LeVyy0K93dtDkb0IDEqyC3iSNF2t0SUhCR2KcQdw=="],
+    "@scalar/validation": ["@scalar/validation@0.6.11", "", {}, "sha512-v2o8UbLkD6lg72IQU5K92vv0Jm/lfrx+qm2Vs34bMUETJysqMxWPvh76I93NRJOrw1jJYkPrUkIFiTyyLIP0BA=="],
 
     "@sentry/bun": ["@sentry/bun@11.23.0", "", { "dependencies": { "@sentry/bundler-plugins": "11.23.0", "@sentry/conventions": "^0.37.0", "@sentry/core": "11.23.0", "@sentry/node": "11.23.0", "@sentry/server-runtime-injection": "11.23.0", "@sentry/server-utils": "11.23.0" } }, "sha512-luwGDQYUZmxJziEaMSebspj1H01e47dX6fGl4tyv+fIoYLVP8f1HUCeNA8K4gVIwu7awnxg4/RzP0unRVKikwA=="],
 
